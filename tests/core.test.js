@@ -345,10 +345,10 @@ test('numéro de point AJJJSS001 : jour de l\u2019année et prochain numéro lib
   assert.strictEqual(Codes.pointPrefix(new Date(2030, 0, 5), '12', '9'), '900512'); // année en 0 : A fourni
 });
 
-test('reference.json : arpenteurs et natures retenus, rien d\u2019autre ; retour à la copie publique', () => {
+test('reference.json : arpenteurs, natures, contrats et affectations retenus, rien d\u2019autre ; retour à la copie publique', () => {
   const kept = Codes.loadReference({ version: '2026-10-26', arpenteurs: [{ ss: 7, nom: 'Test', entite: 'AN', actif: true }],
     nat: [{ code: 'EXC', description: 'Déblai' }, { code: 'xx', description: 'mauvais' }], sharepoint: { AN: 'https://exemple' } });
-  assert.deepStrictEqual(kept, { version: '2026-10-26', arpenteurs: [{ ss: '07', nom: 'Test', actif: true }], nat: [{ code: 'EXC', description: 'Déblai' }] });
+  assert.deepStrictEqual(kept, { version: '2026-10-26', arpenteurs: [{ ss: '07', nom: 'Test', actif: true }], nat: [{ code: 'EXC', description: 'Déblai' }], contrats: [], affectations: [] });
   Codes.applyReference(kept);
   assert.strictEqual(Codes.arpenteur('7').nom, 'Test');
   assert.strictEqual(Codes.nat().length, 1);
@@ -580,6 +580,26 @@ test('export Flow 360 : 42 colonnes, Pcode en Description, Global / Local, anten
   // Anciens points sans code de qualité : statut tiré du libellé.
   assert.strictEqual(F.solution({ qualityLabel: 'RTK flottant (hors critères)' }), 'FLOAT');
   assert.strictEqual(F.flowDate('2026-07-01T12:00:00.000Z', -240), '2026-07-01 08:00:00.0 UTC-04:00');
+});
+
+test('reference.json : contrats et affectations (Administration), contrats actifs d’un arpenteur à une date', () => {
+  const kept = Codes.loadReference({ version: '2026-12-02', arpenteurs: [{ ss: 63, nom: 'Arpenteur 63' }],
+    contrats: [{ numero: 'AN-26-005', nom: 'PONT', statut: 'actif' }, { numero: 'MA-26-461', nom: 'REM', secteur: 'R461' }, { numero: 'AN-26-999', nom: 'Fermé', statut: 'fermé' }],
+    affectations: [
+      { contrat: 'AN-26-005', ss: '63', debut: '2026-11-01', fin: null },
+      { contrat: 'MA-26-461', ss: 63, debut: '2026-11-20', fin: '2026-11-30' },     // rotation 1
+      { contrat: 'MA-26-461', ss: 63, debut: '2026-12-10', fin: '2026-12-20' },     // rotation 2 (fly-in / fly-out)
+      { contrat: 'AN-26-999', ss: '63', debut: '2026-01-01' },
+      { contrat: 'AN-26-005', ss: '12', debut: '2026-11-01' },
+      { contrat: 'X', ss: '63' } ] });                                                // sans date : ignorée
+  Codes.applyReference(kept);
+  assert.strictEqual(kept.affectations.length, 5);
+  assert.strictEqual(Codes.contratsDe('63', '2026-11-25').map(c => c.numero + ':' + c.secteur).join(' '), 'AN-26-005:A005 MA-26-461:R461');
+  assert.strictEqual(Codes.contratsDe('63', '2026-12-05').map(c => c.numero).join(' '), 'AN-26-005');   // entre deux rotations
+  assert.strictEqual(Codes.contratsDe('63', '2026-12-15').map(c => c.numero).join(' '), 'AN-26-005 MA-26-461');
+  assert.strictEqual(Codes.contratsDe('12', '2026-10-01').length, 0);
+  Codes.applyReference(null);
+  assert.strictEqual(Codes.hasAffectations(), false);
 });
 
 console.log(`\n${passed} tests réussis`);

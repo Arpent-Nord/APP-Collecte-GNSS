@@ -579,13 +579,33 @@
     var auto = autoPointName(), cur = $('mNom').value.trim();
     if (auto && (!cur || /^\d{1,3}$/.test(cur) || (/^\d{9}$/.test(cur) && cur.slice(0, 6) !== auto.slice(0, 6)))) { $('mNom').value = auto; persistFields(); }
   }
+  /* Contrats auxquels l'arpenteur est affecté aujourd'hui (reference.json, page Administration). */
+  function renderContrats() {
+    var wrap = $('jContratWrap'), sel = $('jContrat'), ss = ssValue();
+    if (!Codes.hasAffectations()) { wrap.style.display = 'none'; return; }
+    wrap.style.display = '';
+    var list = ss ? Codes.contratsDe(ss) : [], cur = settings.jContrat || '';
+    sel.innerHTML = '';
+    addOpt(sel, '', !ss ? '— Inscrire votre code d\u2019arpenteur —' : list.length ? '— Choisir (' + list.length + ') —' : 'Aucun contrat actif pour le code ' + ss + ' aujourd\u2019hui');
+    list.forEach(function (c) { addOpt(sel, c.numero, c.numero + (c.nom ? ' · ' + c.nom : '') + (c.fin ? ' (jusqu\u2019au ' + c.fin + ')' : '')); });
+    if (list.some(function (c) { return c.numero === cur; })) sel.value = cur;
+  }
+  function contratChoisi() {
+    var n = $('jContrat').value; settings.jContrat = n; save(STORE_SETTINGS, settings);
+    var c = n ? Codes.contratsDe(ssValue()).filter(function (x) { return x.numero === n; })[0] : null;
+    if (c && c.secteur) { $('jSect').value = c.secteur; persistFields(); }
+    return c;
+  }
   function composeLeve() {
     var ss = ssValue(), sect = $('jSect').value.trim().toUpperCase();
     if (!ss) { alertLeve('Inscrire votre code d\u2019arpenteur (SS) dans « Arpenteur et numérotation ».'); return; }
     if (!/^[A-Z0-9]{4}$/.test(sect)) { alertLeve('Le secteur compte 4 caractères (lettres ou chiffres).'); return; }
     if (!$('jNat').value) { alertLeve('Choisir la nature (NAT).'); return; }
     $('mLeve').value = Codes.leveName({ date: new Date(), sect: sect, type: $('jType').value, nat: $('jNat').value, ss: ss });
-    persistFields(); updateGhost(); updateJobUi(); registerJob($('mLeve').value.trim()); renderJobBar(); refreshAutoName();
+    persistFields(); updateGhost(); updateJobUi(); registerJob($('mLeve').value.trim());
+    var cn = $('jContrat').value, cc = cn ? Codes.contratsDe(ss).filter(function (x) { return x.numero === cn; })[0] : null;
+    if (cc && cc.secteur === sect) { jobs[$('mLeve').value.trim()].contrat = { numero: cc.numero, nom: cc.nom }; save(STORE_JOBS, jobs); }
+    renderJobBar(); refreshAutoName();
   }
   function alertLeve(t) { var m = $('leveMsg'); m.style.display = ''; m.className = 'msg warn'; m.textContent = t; }
 
@@ -595,7 +615,9 @@
     $('btnRefClear').style.display = v !== null ? '' : 'none';
     if (v === null) { m.className = 'msg'; m.textContent = 'Aucun fichier chargé : natures de la copie publique (' + Codes.nat().length + '), ' + Codes.count() + ' codes de points.'; return; }
     m.className = 'msg ok';
-    m.textContent = 'reference.json' + (v ? ' du ' + v : '') + ' : ' + Codes.arpenteurs().length + ' code(s) d\u2019arpenteur, ' + Codes.nat().length + ' nature(s).';
+    m.textContent = 'reference.json' + (v ? ' du ' + v : '') + ' : ' + Codes.arpenteurs().length + ' code(s) d\u2019arpenteur, ' + Codes.nat().length + ' nature(s)' +
+      (Codes.hasAffectations() ? ', ' + Codes.contrats().length + ' contrat(s) avec affectations.' : '.');
+    renderContrats();
   }
   function loadRefFile(file) {
     var fr = new FileReader();
@@ -893,13 +915,14 @@
     if (n) { $('mNom').value = n; persistFields(); } else if ($('jNum').value === 'an') alertMsg('Inscrire votre code d\u2019arpenteur (SS) dans l\u2019onglet Travail.');
   });
   $('btnCompose').addEventListener('click', composeLeve);
+  $('jContrat').addEventListener('change', contratChoisi);
   $('jSect').addEventListener('change', function () {
     // Un numéro de contrat donne le secteur par défaut : AN-26-005 -> A005, MA-26-0495 -> M495.
     var d = Codes.defaultSector(this.value);
     this.value = d || this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
     persistFields();
   });
-  ['jSS', 'jNum', 'jA'].forEach(function (id) { $(id).addEventListener('change', function () { persistFields(); renderSS(); updateGhost(); refreshAutoName(); }); });
+  ['jSS', 'jNum', 'jA'].forEach(function (id) { $(id).addEventListener('change', function () { persistFields(); renderSS(); renderContrats(); updateGhost(); refreshAutoName(); }); });
   $('refFile').addEventListener('change', function () { if (this.files && this.files[0]) loadRefFile(this.files[0]); this.value = ''; });
   $('btnRefClear').addEventListener('click', function () {
     if (!confirm('Retirer reference.json de cet appareil ?')) return;
@@ -979,7 +1002,8 @@
     var ssMissing = settings.jNum !== 'libre' && !ssValue();
     if (!name) bar.innerHTML = '<b>Aucun travail</b><small>Toucher ici pour créer ou ouvrir un travail.</small>';
     else bar.innerHTML = '<span class="st">' + (jw.ok ? 'Ouvert' : 'Consultation') + '</span>Travail <b>' + esc(name) + '</b>' +
-      '<small>' + (d ? d.toLocaleDateString('fr-CA') + ' · ' : '') + jobPoints(name).length + ' point(s)' +
+      '<small>' + (jobs[name] && jobs[name].contrat ? esc(jobs[name].contrat.numero + (jobs[name].contrat.nom ? ' ' + jobs[name].contrat.nom : '')) + ' · ' : '') +
+      (d ? d.toLocaleDateString('fr-CA') + ' · ' : '') + jobPoints(name).length + ' point(s)' +
       (ssMissing ? ' · <span style="color:var(--bad)">code d’arpenteur manquant : numéros de points non conformes</span>' : '') + '</small>';
     var sel = $('jOpen'), cur = sel.value; sel.innerHTML = '';
     var o0 = document.createElement('option'); o0.value = ''; o0.textContent = '— Choisir (' + allJobs().length + ') —'; sel.appendChild(o0);

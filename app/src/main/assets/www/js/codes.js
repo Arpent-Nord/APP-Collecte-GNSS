@@ -139,22 +139,51 @@
   function loadReference(ref) {
     if (!ref || typeof ref !== 'object') throw new Error('fichier illisible');
     if (!Array.isArray(ref.arpenteurs) && !Array.isArray(ref.nat)) throw new Error('ce n’est pas un fichier reference.json (ni « arpenteurs » ni « nat »)');
-    var kept = { version: ref.version || '', arpenteurs: [], nat: [] };
+    var kept = { version: ref.version || '', arpenteurs: [], nat: [], contrats: [], affectations: [] };
     (ref.arpenteurs || []).forEach(function (a) { if (a && a.ss !== undefined) kept.arpenteurs.push({ ss: pad(a.ss, 2), nom: a.nom || '', actif: a.actif !== false }); });
     (ref.nat || []).forEach(function (n) { if (n && /^[A-Z]{3}$/.test(n.code)) kept.nat.push({ code: n.code, description: n.description || '' }); });
+    // Contrats et affectations des arpenteurs (page Administration) : restent sur l'appareil, jamais dans le dépôt public.
+    (ref.contrats || []).forEach(function (c) {
+      if (!c || !c.numero) return;
+      kept.contrats.push({ numero: String(c.numero).toUpperCase(), nom: c.nom || '', secteur: String(c.secteur || defaultSector(c.numero) || '').toUpperCase(), statut: c.statut || 'actif' });
+    });
+    var ISO = /^\d{4}-\d{2}-\d{2}$/;
+    (ref.affectations || []).forEach(function (a) {
+      if (!a || !a.contrat || a.ss === undefined || !ISO.test(a.debut || '')) return;
+      kept.affectations.push({ contrat: String(a.contrat).toUpperCase(), ss: pad(a.ss, 2), debut: a.debut, fin: ISO.test(a.fin || '') ? a.fin : null, role: a.role || '' });
+    });
     return kept;
   }
+  /* Contrats auxquels l'arpenteur ss est affecté à la date d (AAAA-MM-JJ) : période en cours, contrat non fermé.
+   * Plusieurs périodes (fly-in / fly-out) sur un même contrat : une seule entrée. */
+  function contratsDe(ss, d) {
+    ss = pad(ss, 2); d = d || isoDay(new Date());
+    var byNum = {}, out = [];
+    (state.contrats || []).forEach(function (c) { byNum[c.numero] = c; });
+    (state.affectations || []).forEach(function (a) {
+      if (a.ss !== ss || a.debut > d || (a.fin && a.fin < d)) return;
+      var c = byNum[a.contrat] || { numero: a.contrat, nom: '', secteur: defaultSector(a.contrat) || '', statut: 'actif' };
+      if (/ferm|archiv|inactif/i.test(c.statut) || out.some(function (x) { return x.numero === c.numero; })) return;
+      out.push({ numero: c.numero, nom: c.nom, secteur: c.secteur, role: a.role, fin: a.fin });
+    });
+    return out.sort(function (a, b) { return a.numero.localeCompare(b.numero); });
+  }
+  function isoDay(dt) { return dt.getFullYear() + '-' + pad(dt.getMonth() + 1, 2) + '-' + pad(dt.getDate(), 2); }
   function applyReference(kept) {
     state.arpenteurs = kept && kept.arpenteurs ? kept.arpenteurs : [];
     state.nat = kept && kept.nat && kept.nat.length ? kept.nat : DATA.nat;
     state.refVersion = kept ? kept.version : null;
+    state.contrats = kept && kept.contrats ? kept.contrats : [];
+    state.affectations = kept && kept.affectations ? kept.affectations : [];
   }
 
   var api = {
     search: search, byCode: byCode, CONTROLS: CONTROLS, commands: commands, parseDesc: parseDesc, compose: compose,
     yymmdd: yymmdd, dayOfYear: dayOfYear, leveName: leveName, validateLeve: validateLeve,
     pointPrefix: pointPrefix, nextPointNumber: nextPointNumber, pointRange: pointRange, defaultSector: defaultSector,
-    loadReference: loadReference, applyReference: applyReference, arpenteur: arpenteur,
+    loadReference: loadReference, applyReference: applyReference, arpenteur: arpenteur, contratsDe: contratsDe,
+    hasAffectations: function () { return !!(state.affectations && state.affectations.length); },
+    contrats: function () { return state.contrats || []; },
     nat: function () { return state.nat; }, types: function () { return state.types; },
     arpenteurs: function () { return state.arpenteurs; }, refVersion: function () { return state.refVersion; },
     count: function () { return state.codes.length; }

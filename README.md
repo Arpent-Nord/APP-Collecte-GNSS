@@ -190,6 +190,19 @@ Onglet **Mesure → Implantation**.
 - **Guidage** : distance, Nord / Est, Avancer / Droite (après quelques pas, selon le sens de la marche), Déblai (couper) / Remblai (remplir) ; cible au centre, l'échelle suit la distance ; « SUR LA CIBLE » sous la tolérance (0,020 m par défaut). Écarts en grille (plan MTM).
 - **Mesurer le point implanté** : mesure normale (moyenne, critères) ; numéro d'implantation du jour (NDA-001 : 200 à 400) ; écarts à la cible notés au point et au travail ; onglet Points → « Exporter l'implantation » : `<travail>_IMPLANTATION.csv`.
 
+## Mes contrats (affectations des arpenteurs)
+
+Si `reference.json` (page Administration) contient `contrats` et `affectations`, l'onglet Travail → « Composer le nom du levé » affiche **Mon contrat** : les contrats auxquels ton code d'arpenteur est affecté aujourd'hui (période en cours ; plusieurs périodes possibles pour le fly-in / fly-out). Choisir un contrat remplit le secteur ; le travail composé garde son contrat (affiché dans la barre du travail). Ces données restent sur l'appareil, jamais dans le dépôt.
+
+Format attendu dans `reference.json` :
+
+```json
+"contrats":     [{ "numero": "AN-26-005", "nom": "HUDL - PONT", "secteur": "A005", "statut": "actif" }],
+"affectations": [{ "contrat": "AN-26-005", "ss": "63", "debut": "2026-11-01", "fin": null, "role": "arpenteur" }]
+```
+
+`secteur` facultatif (défaut : 1re lettre + 3 derniers chiffres du contrat) ; `fin` vide = en cours ; contrat au statut fermé / archivé / inactif ignoré.
+
 ## Corrections par radio (LoRa, UHF) ou modem du récepteur
 
 Onglet Récepteur, carte « Corrections RTK », **Source des corrections** :
