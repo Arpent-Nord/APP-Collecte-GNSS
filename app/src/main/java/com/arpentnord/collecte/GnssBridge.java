@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.content.Intent;
+import android.location.Location;
 import android.net.Uri;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
@@ -197,7 +198,42 @@ public class GnssBridge implements GnssService.Sink {
         activity.runOnUiThread(activity::requestBatteryExemption);
     }
 
+    /** Position approchée de la tablette (carte sans récepteur) : marche / arrêt. */
+    @JavascriptInterface
+    public void startDeviceLocation() {
+        activity.runOnUiThread(activity::startDeviceLocation);
+    }
+
+    @JavascriptInterface
+    public void stopDeviceLocation() {
+        activity.runOnUiThread(activity::stopDeviceLocation);
+    }
+
     // ------------------------------------------------------------------ Android -> JS (GnssService.Sink)
+
+    public void onDeviceLocation(Location l) {
+        JSONObject ev = new JSONObject();
+        try {
+            ev.put("t", "devloc");
+            ev.put("lat", l.getLatitude());
+            ev.put("lon", l.getLongitude());
+            ev.put("acc", l.hasAccuracy() ? l.getAccuracy() : -1);
+            ev.put("prov", l.getProvider() == null ? "" : l.getProvider());
+            ev.put("time", l.getTime());
+        } catch (JSONException ignored) {
+        }
+        emit(ev);
+    }
+
+    public void onDeviceLocationError(String msg) {
+        JSONObject ev = new JSONObject();
+        try {
+            ev.put("t", "devloc");
+            ev.put("err", msg);
+        } catch (JSONException ignored) {
+        }
+        emit(ev);
+    }
 
     @Override
     public void onBt(String state, String msg) {

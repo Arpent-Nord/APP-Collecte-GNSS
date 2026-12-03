@@ -18,6 +18,13 @@
   function f3(v) { return v === null || v === undefined || isNaN(v) ? '—' : (+v).toFixed(3); }
   function fin(v) { return v !== null && v !== undefined && isFinite(v); }
   function angMode() { var a = $('cgAng'); return a ? a.value : 'dms'; }
+  /* Ma position : le récepteur (RTK) d'abord ; sinon la position approchée de la tablette (marquée device). */
+  function where() {
+    var me = Ctx.here();
+    if (me) { if (st.dev) { st.dev = false; Ctx.stopDevLoc(); } return me; }
+    if (!st.dev && st.open) { st.dev = true; Ctx.startDevLoc(); }
+    return Ctx.deviceHere ? Ctx.deviceHere() : null;
+  }
 
   // ---------- Données ----------
   function load() {
@@ -53,7 +60,7 @@
   function size() { var r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1; if (cv.width !== Math.round(r.width * d) || cv.height !== Math.round(r.height * d)) { cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); } return { w: r.width, h: r.height, d: d }; }
   /* Cadrage : le travail et ma position (défaut), ou tout, références comprises (all). */
   function fit(all) {
-    var s = size(), me = Ctx.here(), own = st.pts.filter(function (p) { return p.own; });
+    var s = size(), me = where(), own = st.pts.filter(function (p) { return p.own; });
     var src = all || (!own.length && !me) ? st.pts.filter(function (p) { return p.own || st.refs; }) : own;
     var P = src.map(function (p) { return [p.e, p.n]; });
     if (me) P.push([me.e, me.n]);
@@ -108,7 +115,7 @@
       });
     }
     // sélection : A, B et la ligne A→B
-    var me = Ctx.here();
+    var me = where();
     if (st.sel.length === 2) {
       var a = toScr(st.sel[0].e, st.sel[0].n), b = toScr(st.sel[1].e, st.sel[1].n);
       ctx.strokeStyle = '#f2c94c'; ctx.lineWidth = 2.5; ctx.setLineDash([8, 5]); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.setLineDash([]);
@@ -122,8 +129,15 @@
     if (me) {
       var m = toScr(me.e, me.n);
       if (st.sel.length === 1) { var t = toScr(st.sel[0].e, st.sel[0].n); ctx.strokeStyle = 'rgba(77,208,225,.6)'; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(m[0], m[1]); ctx.lineTo(t[0], t[1]); ctx.stroke(); ctx.setLineDash([]); }
-      if (me.sh && me.sh * st.view.k > 6) { ctx.strokeStyle = 'rgba(77,208,225,.35)'; ctx.beginPath(); ctx.arc(m[0], m[1], me.sh * st.view.k, 0, 7); ctx.stroke(); }
-      ctx.strokeStyle = '#4dd0e1'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(m[0], m[1], 8, 0, 7); ctx.moveTo(m[0] - 13, m[1]); ctx.lineTo(m[0] + 13, m[1]); ctx.moveTo(m[0], m[1] - 13); ctx.lineTo(m[0], m[1] + 13); ctx.stroke();
+      if (me.device) {
+        // tablette : point gris et cercle de précision (position approchée)
+        if (me.acc) { ctx.fillStyle = 'rgba(170,180,182,.16)'; ctx.strokeStyle = 'rgba(170,180,182,.6)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(m[0], m[1], Math.max(me.acc * st.view.k, 10), 0, 7); ctx.fill(); ctx.stroke(); }
+        ctx.fillStyle = '#c4cccd'; ctx.strokeStyle = '#11181a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(m[0], m[1], 6, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#c4cccd'; ctx.font = '11px Barlow, sans-serif'; ctx.fillText('Tablette' + (me.acc ? ' ±' + Math.round(me.acc) + ' m' : ''), m[0] + 10, m[1] + 16);
+      } else {
+        if (me.sh && me.sh * st.view.k > 6) { ctx.strokeStyle = 'rgba(77,208,225,.35)'; ctx.beginPath(); ctx.arc(m[0], m[1], me.sh * st.view.k, 0, 7); ctx.stroke(); }
+        ctx.strokeStyle = '#4dd0e1'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(m[0], m[1], 8, 0, 7); ctx.moveTo(m[0] - 13, m[1]); ctx.lineTo(m[0] + 13, m[1]); ctx.moveTo(m[0], m[1] - 13); ctx.lineTo(m[0], m[1] + 13); ctx.stroke();
+      }
     }
     // échelle et nord
     var mm = Math.pow(10, Math.floor(Math.log10(80 / st.view.k))), len = [1, 2, 5, 10].map(function (f) { return f * mm; }).filter(function (v) { return v * st.view.k < 120; }).pop() || mm;
@@ -191,7 +205,7 @@
 
   // ---------- Fiche de la sélection ----------
   function sheet() {
-    var box = $('mapSheet'), me = Ctx.here();
+    var box = $('mapSheet'), me = where();
     if (!st.sel.length) { box.hidden = true; return; }
     box.hidden = false;
     var h = '';
@@ -199,7 +213,7 @@
       var p = st.sel[0], inv = me ? Cogo.inverse(me, p) : null;
       h += '<div class="mshead"><b>' + esc(p.key) + '</b>' + (p.code ? ' · ' + esc(p.code) : '') + '<small>' + esc(p.src) + (p.own ? '' : p.usable ? ' · utilisable' : ' · visible seulement') + '</small></div>' +
         '<div class="msgrid"><div><small>Est</small>' + f3(p.e) + '</div><div><small>Nord</small>' + f3(p.n) + '</div><div><small>Alt.</small>' + f3(p.z) + '</div></div>' +
-        (inv ? '<div class="msgrid me"><div><small>De moi</small>' + inv.dist.toFixed(3) + ' m</div><div><small>Gisement</small>' + esc(Cogo.formatAngle(inv.az, angMode())) + '</div><div><small>ΔZ</small>' + (inv.dz === null ? '—' : (inv.dz >= 0 ? '+' : '') + inv.dz.toFixed(3)) + '</div></div>' : '<p class="hint" style="margin:6px 0 0">Position du récepteur inconnue : brancher le récepteur pour l’inverse depuis ma position.</p>') +
+        (inv ? '<div class="msgrid me">' + meRow(inv, me) + '</div>' : '<p class="hint me-none" style="margin:6px 0 0">' + esc(noPosMsg()) + '</p>') +
         '<div class="msbtns"><button class="btn primary" data-a="stake">Implanter</button>' +
         (p.own ? '' : '<button class="btn" data-a="ctl">Contrôler</button>') +
         '<button class="btn" data-a="cal">Point connu (calibration)</button>' +
@@ -213,6 +227,15 @@
         '<div class="msbtns"><button class="btn primary" data-a="stakeline">Implanter la ligne</button><button class="btn" data-a="swap">Inverser A↔B</button><button class="btn" data-a="clear">Effacer</button></div>';
     }
     box.innerHTML = h + '<div class="msg" id="mapMsg" style="display:none"></div>';
+  }
+  /* Ligne « De moi » : précise au récepteur ; approchée (m entiers, degrés) avec la tablette. */
+  function meRow(inv, me) {
+    if (me.device) return '<div><small>De moi ≈ (tablette)</small>' + (inv.dist < 10 ? inv.dist.toFixed(1) : Math.round(inv.dist)) + ' m</div><div><small>Direction</small>' + Math.round(inv.az) + '°</div><div><small>Précision</small>' + (me.acc ? '±' + Math.round(me.acc) + ' m' : '?') + '</div>';
+    return '<div><small>De moi</small>' + inv.dist.toFixed(3) + ' m</div><div><small>Gisement</small>' + esc(Cogo.formatAngle(inv.az, angMode())) + '</div><div><small>ΔZ</small>' + (inv.dz === null ? '—' : (inv.dz >= 0 ? '+' : '') + inv.dz.toFixed(3)) + '</div>';
+  }
+  function noPosMsg() {
+    var e = Ctx.devLocError ? Ctx.devLocError() : '';
+    return e ? 'Position inconnue : ' + e + '. Brancher le récepteur pour une position précise.' : 'Position en attente (tablette)… Brancher le récepteur pour une position précise.';
   }
   function say(t, cls) { var m = $('mapMsg'); if (!m) return; m.style.display = t ? '' : 'none'; m.className = 'msg' + (cls ? ' ' + cls : ''); m.textContent = t; }
   $('mapSheet').addEventListener('click', function (e) {
@@ -279,8 +302,8 @@
   // ⤢ : le travail (et moi), puis tout (références comprises), en alternance
   $('mapFit').addEventListener('click', function () { st.follow = false; st.fitAll = !st.fitAll; fit(st.fitAll && st.refs); renderToggles(); draw(); });
   $('mapMe').addEventListener('click', function () {
-    var me = Ctx.here();
-    if (!me) { $('mapCount').textContent = 'Position du récepteur inconnue (onglet Récepteur).'; return; }
+    var me = where();
+    if (!me) { $('mapCount').textContent = noPosMsg(); return; }
     st.follow = !st.follow; st.view.cx = me.e; st.view.cy = me.n; if (st.view.k < 5) st.view.k = 20; renderToggles(); draw();
   });
   $('mapClose').addEventListener('click', close);
@@ -292,7 +315,7 @@
     renderToggles(); sheet(); draw();
     clearInterval(st.timer);
     st.timer = setInterval(function () {
-      var me = Ctx.here();
+      var me = where();
       if (st.follow && me) { st.view.cx = me.e; st.view.cy = me.n; }
       if (st.sel.length === 1) refreshMe();
       draw();
@@ -300,14 +323,20 @@
   }
   // met à jour seulement la ligne « De moi » de la fiche (sans reconstruire les boutons)
   function refreshMe() {
-    var row = document.querySelector('#mapSheet .msgrid.me'), me = Ctx.here(), p = st.sel[0];
+    var row = document.querySelector('#mapSheet .msgrid.me'), me = where(), p = st.sel[0];
     if (!row || !me || !p) { if (me && !row && p) sheet(); return; }
-    var inv = Cogo.inverse(me, p);
-    row.innerHTML = '<div><small>De moi</small>' + inv.dist.toFixed(3) + ' m</div><div><small>Gisement</small>' + esc(Cogo.formatAngle(inv.az, angMode())) + '</div><div><small>ΔZ</small>' + (inv.dz === null ? '—' : (inv.dz >= 0 ? '+' : '') + inv.dz.toFixed(3)) + '</div>';
+    row.innerHTML = meRow(Cogo.inverse(me, p), me);
   }
-  function close() { st.open = false; $('mapOv').hidden = true; document.body.classList.remove('map-open'); clearInterval(st.timer); $('mapRes').hidden = true; }
+  function close() { if (st.dev) { st.dev = false; Ctx.stopDevLoc(); } st.open = false; $('mapOv').hidden = true; document.body.classList.remove('map-open'); clearInterval(st.timer); $('mapRes').hidden = true; }
   $('btnMap').addEventListener('click', function () { if (st.open) close(); else open(); });
   window.addEventListener('resize', function () { if (st.open) draw(); });
+  document.addEventListener('cg:devloc', function () {
+    if (!st.open) return;
+    var first = !st.hadDev && Ctx.deviceHere && Ctx.deviceHere();
+    if (first) { st.hadDev = true; if (!st.pts.some(function (p) { return p.own; })) { var d = Ctx.deviceHere(); st.view = { cx: d.e, cy: d.n, k: Math.max(st.view ? st.view.k : 1, 1.5) }; } }
+    if (st.sel.length === 1) refreshMe(); else if (!st.sel.length) { /* rien */ }
+    draw();
+  });
   ['cg:points', 'cg:refs', 'cg:job'].forEach(function (ev) { document.addEventListener(ev, function () { if (st.open) { load(); sheet(); draw(); } }); });
 
   window.Carte = { open: open, close: close, _st: st };

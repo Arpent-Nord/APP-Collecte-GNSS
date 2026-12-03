@@ -883,6 +883,34 @@
     el.download = name; document.body.appendChild(el); el.click(); el.remove();
   }
 
+  // ---------- Position approchée de la tablette (carte sans récepteur ; jamais pour mesurer) ----------
+  var devloc = { on: false, fix: null, err: '', watch: null };
+  function onDevLoc(ev) {
+    if (ev.err) { devloc.err = ev.err; devloc.fix = null; }
+    else { devloc.err = ''; devloc.fix = { lat: ev.lat, lon: ev.lon, acc: ev.acc > 0 ? ev.acc : null, prov: ev.prov || '', at: Date.now() }; }
+    document.dispatchEvent(new Event('cg:devloc'));
+  }
+  function startDevLoc() {
+    if (devloc.on) return; devloc.on = true;
+    if (Native && Native.startDeviceLocation) { Native.startDeviceLocation(); return; }
+    if (navigator.geolocation) {   // navigateur (mode simulation)
+      devloc.watch = navigator.geolocation.watchPosition(function (p) { onDevLoc({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, prov: 'navigateur' }); },
+        function (e) { onDevLoc({ err: e.code === 1 ? 'Autorisation de localisation refusée' : 'Position de l\u2019appareil indisponible' }); }, { enableHighAccuracy: true, maximumAge: 5000 });
+    } else onDevLoc({ err: 'Position de l\u2019appareil indisponible' });
+  }
+  function stopDevLoc() {
+    if (!devloc.on) return; devloc.on = false;
+    if (Native && Native.stopDeviceLocation) Native.stopDeviceLocation();
+    if (devloc.watch !== null && navigator.geolocation) { navigator.geolocation.clearWatch(devloc.watch); devloc.watch = null; }
+  }
+  /* Position de la tablette dans le système du travail (calibration comprise), si récente (30 s) ; sinon null. */
+  function deviceHere() {
+    var f = devloc.fix; if (!f || Date.now() - f.at > 30000) return null;
+    var c = Proj.convert(f.lat, f.lon, null, job());
+    if (!c || c.e === null) return null;
+    return { e: c.e, n: c.n, z: null, acc: f.acc, prov: f.prov, device: true };
+  }
+
   // ---------- Événements du module natif ----------
   function b64ToBytes(b64) {
     var bin = atob(b64), out = new Uint8Array(bin.length);
@@ -893,6 +921,7 @@
     onNative: function (ev) {
       if (typeof ev === 'string') { try { ev = JSON.parse(ev); } catch (e) { return; } }
       switch (ev.t) {
+        case 'devloc': onDevLoc(ev); break;
         case 'data': if (state.decoder) state.decoder.pushBytes(b64ToBytes(ev.b64)); break;
         case 'bt':
           if (ev.state === 'connected') {
@@ -1185,6 +1214,8 @@
     currentCal: currentCal,
     systemLabels: function (hasZ) { return sysLabels(Proj.horizontalById($('jHz').value), Proj.verticalById($('jVt').value), hasZ, currentCal()); },
     jobChanged: function () { updateJobUi(); renderJobBar(); renderRadio(); },
+    /* Position approchée de la tablette (carte). */
+    startDevLoc: startDevLoc, stopDevLoc: stopDevLoc, deviceHere: deviceHere, devLocError: function () { return devloc.err; },
     /* Position actuelle du récepteur dans le système du travail (pour trier les points par proximité), ou null. */
     here: function () {
       var g = state.gga; if (!g || g.lat === null || Date.now() - state.lastGgaAt > 5000) return null;

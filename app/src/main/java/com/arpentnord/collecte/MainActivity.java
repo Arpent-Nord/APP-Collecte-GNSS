@@ -5,6 +5,9 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -27,12 +30,16 @@ public class MainActivity extends Activity {
     private static final int REQ_SAVE = 2;
     private static final int REQ_NOTIF = 3;
     private static final int REQ_OPEN = 4;
+    private static final int REQ_LOC = 5;
 
     private WebView web;
     private GnssBridge bridge;
     private String pendingContent;
     private boolean pendingBom = true;
     private ValueCallback<Uri[]> fileCallback;
+    private LocationManager locMgr;
+    private LocationListener locListener;
+    private boolean locWanted;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override
@@ -102,6 +109,52 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ------------------------------------------------------------------ Position approchée de la tablette (carte)
+
+    public boolean hasLocationPermission() {
+        return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Démarre la position de la tablette (GNSS interne, sinon réseau) ; demande l'autorisation au premier usage. */
+    @SuppressLint("MissingPermission")
+    public void startDeviceLocation() {
+        locWanted = true;
+        if (!hasLocationPermission()) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOC);
+            return;
+        }
+        if (locListener != null) return;
+        locMgr = (LocationManager) getSystemService(LOCATION_SERVICE);
+        if (locMgr == null) { bridge.onDeviceLocationError("Localisation indisponible sur cet appareil"); return; }
+        locListener = new LocationListener() {
+            @Override public void onLocationChanged(Location l) { bridge.onDeviceLocation(l); }
+            @Override public void onStatusChanged(String p, int s, Bundle b) { }
+            @Override public void onProviderEnabled(String p) { }
+            @Override public void onProviderDisabled(String p) { }
+        };
+        boolean any = false;
+        for (String prov : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER}) {
+            try {
+                if (!locMgr.isProviderEnabled(prov)) continue;
+                locMgr.requestLocationUpdates(prov, 1000L, 0f, locListener);
+                Location last = locMgr.getLastKnownLocation(prov);
+                if (last != null && System.currentTimeMillis() - last.getTime() < 120000L) bridge.onDeviceLocation(last);
+                any = true;
+            } catch (Exception ignored) {
+            }
+        }
+        if (!any) bridge.onDeviceLocationError("Localisation de la tablette désactivée (Paramètres › Localisation)");
+    }
+
+    public void stopDeviceLocation() {
+        locWanted = false;
+        if (locMgr != null && locListener != null) {
+            try { locMgr.removeUpdates(locListener); } catch (Exception ignored) { }
+        }
+        locListener = null;
+    }
+
     // ------------------------------------------------------------------ Écran et batterie
 
     public void setKeepScreenOn(boolean on) {
@@ -134,6 +187,10 @@ public class MainActivity extends Activity {
         if (requestCode == REQ_BT && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
             // Recharger la liste des appareils appariés dans l'interface.
             web.evaluateJavascript("document.getElementById('btnRefresh') && document.getElementById('btnRefresh').click()", null);
+        }
+        if (requestCode == REQ_LOC) {
+            if (hasLocationPermission()) { if (locWanted) startDeviceLocation(); }
+            else bridge.onDeviceLocationError("Autorisation de localisation refusée");
         }
     }
 
@@ -206,6 +263,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         // Le service de collecte continue sans l'interface ; « Déconnecter » ou la notification l'arrêtent.
+        stopDeviceLocation();
         if (bridge != null) bridge.detach();
         if (web != null) web.destroy();
         super.onDestroy();
