@@ -74,7 +74,7 @@ Numérotation `vMAJEUR.MINEUR.CORRECTIF` du système `01_Validation_des_versions
 
 Onglet **Travail** :
 
-- **Nom du levé** : le gabarit `AAMMJJSECT#NATSS` reste affiché en gris pendant la saisie. Le bouton « Date du jour » inscrit AAMMJJ.
+- **Nom du levé** : composé par l'écran « Créer un travail » (listes seulement) ; « Modifier le nom » permet la saisie manuelle (cas exceptionnels), avec le gabarit `AAMMJJSECT#NATSS` en gris.
 - **Coordonnées planes** : NAD83(SCRS) / MTM 6, 7, 8 (EPSG 2948, 2949, 2950). La projection est vérifiée contre PROJ (écart < 1 mm) et contre Emlid Flow (point d'essai identique au millimètre).
 - NAD83 / MTM 6, 7, 8 (EPSG 32186, 32187, 32188) : conversion NAD83(SCRS) → NAD83 (1986) par la grille NTv2 officielle **NA83SCRS** du MRN (14 sous-grilles, `www/grids/na83scrs.js`). Aller et retour identiques à PROJ à moins de 1 mm.
 - **Altitudes CGVD28 (HTv2.0, EPSG 10588)** :
@@ -107,7 +107,7 @@ Onglet Récepteur, carte « Travail écran éteint » : option « Garder l'écra
 
 - **Code (Pcode)** (onglet Mesure) : recherche par numéro, abréviation ou mot (526, GAR, garde), comme « Recherche de codes ». Les 8 derniers codes utilisés restent en raccourci.
 - **Description du point** au format `Pcode String.Contrôle` (ex. `526 1.1`) : numéro de ligne (bouton **Nouvelle** = ligne suivante + `.1`) et code de contrôle (.1 à .7). Le contrôle ne vaut que pour un point ; après `.2` (fermer), la ligne suivante est préparée. **Liaisons et calculs** : `_`, 2P, 2PD, 2D, 3PP, 4P, 3C, RECT s'ajoutent à la description.
-- **Nom du levé** `AAMMJJSECT#NATSS` (onglet Travail) : vérifié pendant la saisie (date, type, nature, votre code) ; « Composer le nom du levé » l'assemble à partir du secteur, du type et de la nature.
+- **Nom du levé** `AAMMJJSECT#NATSS` (onglet Travail) : vérifié pendant la saisie (date, type, nature, votre code) ; « Créer un travail » l'assemble à partir des listes (code d'arpenteur, contrat, date, secteur, type, nature).
 - **Numéros de points** `AJJJSSNNN` (NDA-001 V03, 10.3 ; ex. 605957001) : A = dernier chiffre de l’année, JJJ = jour de l’année, SS = votre code (01 à 99), NNN = 001 à 799 en levé, 800 à 999 en implantation (type 2 du nom du levé, ou son équivalent client) — décision du 2026-12-03 (199 par jour, trop court en levé et en TQC). Le prochain numéro libre du jour est proposé (bouton **Prochain**). Mode « Libre » offert. Année en 0 : chiffre A à inscrire.
 - **Secteur** : inscrire un numéro de contrat (AN-26-005) donne le secteur par défaut (A005, NDA-001 5.3).
 - **reference.json** (Administration, `01_TRAITEMENT/_SYSTEME`) : se charge depuis l'onglet Travail ; seuls les codes d'arpenteurs et la table des natures sont gardés, **sur l'appareil seulement**. Sans lui : copie publique des natures.
@@ -192,7 +192,7 @@ Onglet **Mesure → Implantation**.
 
 ## Mes contrats (affectations des arpenteurs)
 
-Si `reference.json` (page Administration) contient `contrats` et `affectations`, l'onglet Travail → « Composer le nom du levé » affiche **Mon contrat** : les contrats auxquels ton code d'arpenteur est affecté aujourd'hui (période en cours ; plusieurs périodes possibles pour le fly-in / fly-out). Choisir un contrat remplit le secteur ; le travail composé garde son contrat (affiché dans la barre du travail). Ces données restent sur l'appareil, jamais dans le dépôt.
+Si `reference.json` (page Administration) contient `contrats` et `affectations`, l'onglet Travail → « Créer un travail » affiche **Mon contrat** : les contrats auxquels ton code d'arpenteur est affecté à la date du travail (plusieurs périodes possibles pour le fly-in / fly-out ; un seul contrat → choisi d'office). Ordre des listes : 1 code d'arpenteur (codes actifs, gardé sur l'appareil) · 2 contrat · 3 date · 4 secteur (contrat avec nomenclature du client : antenne puis secteur de l'antenne ; contrat NDA en mode WBS : secteurs du contrat ; mode numéro de contrat : secteur par défaut, sans choix) · 5 type · 6 nature (du client ou NDA) · 7 nom du levé en lecture seule, avec l'équivalent NDA-001 dessous · 8 « Créer le travail », actif seulement quand tout est choisi. Le dernier contrat, antenne, secteur, type et nature restent choisis pour le travail suivant. Un nom qui existe déjà sur l'appareil n'est pas recréé : le bouton devient « Ouvrir le travail existant ». Sans contrat affecté (ou sans reference.json), le secteur s'inscrit comme avant. Le travail créé garde son contrat (affiché dans la barre du travail). Ces données restent sur l'appareil, jamais dans le dépôt.
 
 Format attendu dans `reference.json` :
 

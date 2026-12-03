@@ -169,6 +169,34 @@
     return null;
   }
 
+  /* Nom d'un nouveau travail à partir des choix de l'écran « Créer un travail ».
+   * c = contrat (contratsDe) ou null ; p = { date, ss, antenne, secteur, type, nature } (client) ou { date, ss, sect, type, nat } (NDA).
+   * Retour : { nom, nda (équivalent NDA-001 pour un nom du client, sinon ''), client (nom du profil ou ''), manque: [] }. */
+  function nomTravail(c, p) {
+    var prof = c && c.nomenclature, manque = [], up = function (x) { return String(x || '').toUpperCase(); };
+    if (!/^\d{1,2}$/.test(String(p.ss || '')) || +p.ss < 1) manque.push('code d\u2019arpenteur');
+    if (prof) {
+      if (!p.antenne) manque.push('antenne');
+      if (!p.secteur) manque.push('secteur');
+      var ty = prof.types.filter(function (t) { return t.code === up(p.type); })[0], na = prof.natures.filter(function (t) { return t.code === up(p.nature); })[0];
+      if (!ty) manque.push('type');
+      if (!na) manque.push('nature');
+      if (manque.length) return { nom: '', nda: '', client: prof.nom, manque: manque };
+      var d = p.date || new Date();
+      return { nom: clientName(prof, { date: d, antenne: p.antenne, secteur: p.secteur, type: ty.code, nature: na.code, ss: pad(p.ss, 2) }),
+        nda: yymmdd(d) + (prof.prefixe_archive + up(p.antenne) + up(p.secteur)).slice(-4) + ty.nda + na.nda + pad(p.ss, 2), client: prof.nom, manque: [] };
+    }
+    if (!/^[A-Z0-9]{4}$/.test(up(p.sect))) manque.push('secteur');
+    if (!typeByCode(String(p.type || ''))) manque.push('type');
+    if (!natByCode(up(p.nat))) manque.push('nature');
+    if (manque.length) return { nom: '', nda: '', client: '', manque: manque };
+    return { nom: leveName({ date: p.date || new Date(), sect: p.sect, type: p.type, nat: p.nat, ss: pad(p.ss, 2) }), nda: '', client: '', manque: [] };
+  }
+  /* Codes d'arpenteurs actifs de reference.json, triés : liste « Code d'arpenteur ». */
+  function arpenteursActifs() {
+    return (state.arpenteurs || []).filter(function (a) { return a.actif; }).slice().sort(function (a, b) { return a.ss.localeCompare(b.ss); });
+  }
+
   // ---------- Numéro de point : A JJJ SS 001 ----------
   /* A = dernier chiffre de l'année ; en année se terminant par 0, A est fourni (NDA-001, 10.3). */
   function pointPrefix(d, ss, aOverride) {
@@ -261,7 +289,7 @@
     yymmdd: yymmdd, dayOfYear: dayOfYear, leveName: leveName, validateLeve: validateLeve,
     pointPrefix: pointPrefix, nextPointNumber: nextPointNumber, pointRange: pointRange, defaultSector: defaultSector,
     loadReference: loadReference, applyReference: applyReference, arpenteur: arpenteur, contratsDe: contratsDe,
-    clientName: clientName, clientLeve: function (n) { return clientLeve(String(n || '').trim().toUpperCase()); },
+    clientName: clientName, nomTravail: nomTravail, arpenteursActifs: arpenteursActifs, isoDay: isoDay, clientLeve: function (n) { return clientLeve(String(n || '').trim().toUpperCase()); },
     hasAffectations: function () { return !!(state.affectations && state.affectations.length); },
     contrats: function () { return state.contrats || []; },
     nat: function () { return state.nat; }, types: function () { return state.types; },

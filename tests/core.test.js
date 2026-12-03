@@ -635,4 +635,28 @@ test('nomenclature du client (REM) : nom des opérations, équivalent NDA pour l
   assert.strictEqual(Codes.clientLeve('260430DSJ5RC163'), null);
 });
 
+test('créer un travail : nom composé par les listes (client REM et NDA), codes d’arpenteurs actifs', () => {
+  const rem = JSON.parse(require('fs').readFileSync(path.join(__dirname, 'exemple_nomenclature_client.json'), 'utf8'));
+  Codes.applyReference(Codes.loadReference({ arpenteurs: [{ ss: 63, nom: 'B' }, { ss: 7, nom: 'A' }, { ss: 12, nom: 'C', actif: false }],
+    nat: [{ code: 'INF', description: 'Infrastructure' }],
+    contrats: [{ numero: 'MA-26-999', nom: 'CLIENT FICTIF', nomenclature: rem }, { numero: 'AN-26-005', nom: 'PONT' }],
+    affectations: [{ contrat: 'MA-26-999', ss: '63', debut: '2026-01-01' }, { contrat: 'AN-26-005', ss: '63', debut: '2026-01-01' }] }));
+  assert.strictEqual(Codes.arpenteursActifs().map(a => a.ss).join(' '), '07 63');            // inactifs exclus, triés
+  const [an, cl] = Codes.contratsDe('63', '2026-12-03');
+  const d = new Date(2026, 11, 3);
+  const r = Codes.nomTravail(cl, { date: d, ss: '63', antenne: 'D', secteur: 'SJ', type: '1', nature: 'RC1' });
+  assert.strictEqual(r.nom, '261203DSJ1RC163');                                             // exemple de la fiche
+  assert.strictEqual(r.nda, '261203RDSJ1INF63');
+  assert.strictEqual(r.nda, Codes.clientLeve(r.nom).ndaNom);                                 // même conversion qu'à la validation
+  assert.deepStrictEqual(Codes.nomTravail(cl, { date: d, ss: '63', antenne: 'D' }).manque, ['secteur', 'type', 'nature']);
+  assert.deepStrictEqual(Codes.nomTravail(cl, { date: d, ss: '', antenne: 'D', secteur: 'SJ', type: '1', nature: 'RC1' }).manque, ['code d\u2019arpenteur']);
+  const n = Codes.nomTravail(an, { date: d, ss: '63', sect: an.secteurs[0].code, type: '1', nat: 'INF' });
+  assert.strictEqual(n.nom, '261203A0051INF63');
+  assert.strictEqual(n.nda, '');
+  assert.ok(Codes.validateLeve(n.nom, '63').ok);
+  assert.deepStrictEqual(Codes.nomTravail(an, { date: d, ss: '63', sect: 'SSIM', type: '1', nat: '' }).manque, ['nature']);
+  assert.strictEqual(Codes.isoDay(d), '2026-12-03');
+  Codes.applyReference(null);
+});
+
 console.log(`\n${passed} tests réussis`);

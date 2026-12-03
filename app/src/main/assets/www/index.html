@@ -222,6 +222,18 @@ details summary { cursor: pointer; font-weight: 600; }
 .ghostwrap input { padding: 9px 10px; line-height: normal; }
 .ghost .typed { color: transparent; }
 .inline { display: flex; gap: 8px; align-items: flex-end; }
+/* Créer un travail : un champ par ligne, gros caractères (Sonim RS80). */
+.stack { display: flex; flex-direction: column; gap: 14px; }
+.stack label, .stack .lbl { display: block; font-size: 15px; color: var(--muted); font-weight: 600; }
+.stack select, .stack input { font-size: 19px; padding: 12px; min-height: 52px; }
+.fixval { margin-top: 4px; padding: 12px; border: 1px dashed var(--line); border-radius: 8px; font-size: 19px; }
+.nompreview { margin-top: 4px; padding: 12px; border-radius: 8px; background: var(--primary-soft); text-align: center;
+  font-family: 'Barlow Semi Condensed', sans-serif; font-size: 28px; font-weight: 700; letter-spacing: .05em; min-height: 34px; overflow-wrap: anywhere; }
+.nompreview small { display: block; font-family: 'Barlow', sans-serif; font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--muted); margin-top: 2px; }
+.nompreview.vide { font-size: 16px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
+.curjob { font-family: 'Barlow Semi Condensed', sans-serif; font-size: 24px; font-weight: 700; letter-spacing: .04em; overflow-wrap: anywhere; }
+.curjob small { display: block; font-family: 'Barlow', sans-serif; font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
+
 .inline > label { flex: 1; }
 .measbox { display: none; margin-top: 12px; padding: 12px 14px; border-radius: var(--radius); background: var(--primary-soft); border: 1px solid var(--primary); }
 .measbox.on { display: block; }
@@ -267,47 +279,60 @@ details summary { cursor: pointer; font-weight: 600; }
   <!-- ===================== TRAVAIL ===================== -->
   <section class="tab" id="tab-travail">
     <div class="card">
-      <h2>Travail</h2>
-      <div class="grid" style="margin-bottom:10px">
-        <label class="full">Ouvrir un travail de l’appareil
-          <select id="jOpen"></select>
+      <h2>Travail en cours</h2>
+      <div class="curjob" id="curJob"></div>
+      <div id="leveEdit" style="display:none">
+        <label>Nom du levé (modification manuelle, cas exceptionnels)
+          <div class="ghostwrap"><span class="ghost" id="leveGhost"></span><input id="mLeve" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
         </label>
-        <p class="hint full" style="margin:0">Un travail daté d’aujourd’hui reçoit des points (mesurés, calculés, copiés). Un travail d’un autre jour s’ouvre en <b>consultation</b> : liste, inverses, superficies et copie de ses points vers le travail du jour ; pour mesurer, créer un nouveau travail.</p>
-        <div class="row full" style="margin-top:0"><button class="btn" id="btnNewJob" type="button">Nouveau travail</button></div>
+        <p class="hint">Format AAMMJJSECT#NATSS (NDA-001) ou format du client du contrat : le nom est vérifié pendant la saisie.</p>
       </div>
+      <div class="msg" id="leveMsg" style="display:none"></div>
+      <div class="row"><button class="btn" id="btnEditName" type="button">Modifier le nom</button></div>
+      <label class="full" style="margin-top:12px">Ouvrir un travail de l’appareil
+        <select id="jOpen"></select>
+      </label>
+      <p class="hint">Un travail daté d’aujourd’hui reçoit des points (mesurés, calculés, copiés). Un travail d’un autre jour s’ouvre en <b>consultation</b> : liste, inverses, superficies et copie de ses points vers le travail du jour ; pour mesurer, créer un nouveau travail.</p>
+    </div>
+
+    <div class="card" id="newJobCard">
+      <h2>Créer un travail</h2>
+      <div class="stack">
+        <label>1 · Code d’arpenteur<select id="jSS"></select></label>
+        <label id="jContratWrap" style="display:none">2 · Mon contrat<select id="jContrat"></select></label>
+        <label>3 · Date<input id="nDate" type="date"></label>
+        <label id="jCAntWrap" style="display:none">4 · Antenne<select id="jCAnt"></select></label>
+        <label id="jCSectWrap" style="display:none">4 · Secteur de l’antenne<select id="jCSect"></select></label>
+        <label id="jSectSelWrap" style="display:none">4 · Secteur du contrat<select id="jSectSel"></select></label>
+        <div id="jSectFixWrap" style="display:none"><span class="lbl">4 · Secteur</span><div class="fixval" id="jSectFix"></div></div>
+        <label id="jSectFreeWrap" style="display:none">4 · Secteur (SECT, 4 car.)<input id="jSect" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="A005 ou AN-26-005"></label>
+        <label id="jCTypeWrap" style="display:none">5 · Type<select id="jCType"></select></label>
+        <label id="jTypeWrap">5 · Type<select id="jType"></select></label>
+        <label id="jCNatWrap" style="display:none">6 · Nature<select id="jCNat"></select></label>
+        <label id="jNatWrap">6 · Nature<select id="jNat"></select></label>
+        <div><span class="lbl">7 · Nom du levé</span><div class="nompreview" id="nPreview"></div></div>
+        <div class="msg" id="nMsg" style="display:none"></div>
+        <button class="btn primary big" id="btnCreate" type="button" disabled>Créer le travail</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Numérotation des points</h2>
       <div class="grid">
-        <div class="full">
-          <div class="inline">
-            <label>Nom du levé
-              <div class="ghostwrap"><span class="ghost" id="leveGhost"></span><input id="mLeve" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
-            </label>
-            <button class="btn" id="btnToday" title="Inscrire la date du jour (AAMMJJ)">Date du jour</button>
-          </div>
-          <p class="hint">Format AAMMJJSECT#NATSS (NDA-001) : le gabarit reste affiché en gris pendant la saisie.</p>
-          <div class="msg" id="leveMsg" style="display:none"></div>
-        </div>
-        <details class="full"><summary>Composer le nom du levé</summary>
-          <div class="grid" style="margin-top:8px">
-            <label class="full" id="jContratWrap" style="display:none">Mon contrat (affectations d’aujourd’hui)<select id="jContrat"></select></label>
-            <label class="full" id="jSectSelWrap" style="display:none">Secteur du contrat (code · WBS du client · description)<select id="jSectSel"></select></label>
-            <div class="full" id="jClientBox" style="display:none">
-              <div class="grid">
-                <label>Antenne<select id="jCAnt"></select></label>
-                <label>Secteur<select id="jCSect"></select></label>
-                <label>Type de levé<select id="jCType"></select></label>
-                <label>Nature<select id="jCNat"></select></label>
-              </div>
-              <p class="hint" id="jClientHint"></p>
-            </div>
-            <div class="full grid" id="jNdaBox" style="margin:0">
-            <label>Secteur (SECT, 4 car.)<input id="jSect" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="A005 ou AN-26-005"></label>
-            <label>Type de levé (#)<select id="jType"></select></label>
-            <label class="full">Nature (NAT)<select id="jNat"></select></label>
-            </div>
-          </div>
-          <div class="row"><button class="btn primary" id="btnCompose">Composer avec la date du jour</button></div>
-          <p class="hint">Secteur : WBS (préfixe client/projet + secteur), sinon secteur du chef arpenteur, sinon 1re lettre + 3 derniers chiffres du contrat (AN-26-005 → A005).</p>
-        </details>
+        <label class="full">Numéros de points
+          <select id="jNum">
+            <option value="an">Arpent-Nord : AJJJSS001 (NDA-001, 10.3)</option>
+            <option value="libre">Libre : le dernier nom + 1</option>
+          </select>
+        </label>
+        <label id="jAWrap" style="display:none">Chiffre A de l’année<input id="jA" maxlength="1" inputmode="numeric"></label>
+      </div>
+      <p class="hint" id="jNumHint"></p>
+    </div>
+
+    <div class="card">
+      <h2>Système de coordonnées</h2>
+      <div class="grid">
         <label class="full">Système de coordonnées planes
           <select id="jHz"></select>
         </label>
@@ -322,22 +347,6 @@ details summary { cursor: pointer; font-weight: 600; }
       </div>
       <p class="hint" id="jSepHint">Altitude = hauteur ellipsoïdale − N. Valeur à prendre d'un point connu du chantier (ex. Emlid Flow : hauteur ellipsoïdale − altitude). Valable pour un chantier de quelques centaines de mètres.</p>
       <div class="msg" id="jobMsg"></div>
-    </div>
-
-    <div class="card">
-      <h2>Arpenteur et numérotation</h2>
-      <div class="grid">
-        <label>Votre code d’arpenteur (SS)<input id="jSS" maxlength="2" inputmode="numeric" autocomplete="off" placeholder="ex. 12"></label>
-        <label id="jSSNameWrap">Nom<input id="jSSName" disabled></label>
-        <label class="full">Numéros de points
-          <select id="jNum">
-            <option value="an">Arpent-Nord : AJJJSS001 (NDA-001, 10.3)</option>
-            <option value="libre">Libre : le dernier nom + 1</option>
-          </select>
-        </label>
-        <label id="jAWrap" style="display:none">Chiffre A de l’année<input id="jA" maxlength="1" inputmode="numeric"></label>
-      </div>
-      <p class="hint" id="jNumHint"></p>
     </div>
 
     <div class="card" id="rfCard">
