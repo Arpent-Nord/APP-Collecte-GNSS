@@ -58,7 +58,7 @@
     var m = /EPSG:(\d+)/.exec(p.systeme || ''), hz = m ? m[1] : 'geo', a = String(p.systemeAlti || ''), vt = 'ellips';
     if (/HT2_2010/.test(a)) vt = '10588-2010'; else if (/HT2_2002/.test(a)) vt = '10588-2002';
     else if (/10588/.test(a)) vt = '10588-sep';
-    return { hz: hz, vt: vt, sep: isNum(p.sep) && vt === '10588-sep' ? p.sep : NaN };
+    return { hz: hz, vt: vt, sep: isNum(p.sep) && vt === '10588-sep' ? p.sep : NaN, cal: p.calib || null };
   }
 
   /* Nom du système à la Flow : « NAD83(CSRS) / MTM zone 7 + CGVD28 height ». */
@@ -67,6 +67,7 @@
     if (e >= 2948 && e <= 2950) s = 'NAD83(CSRS) / MTM zone ' + (e - 2942);
     else if (e >= 32186 && e <= 32188) s = 'NAD83 / MTM zone ' + (e - 32180);
     else s = 'NAD83(CSRS)';
+    if (p.calib && p.calib.nom) s = p.calib.nom + ' (' + p.calib.version + ')';   // comme Flow : « SMARTNET CALIBRER AU REM SADB (1) »
     if (/10588/.test(p.systemeAlti || '')) s += ' + CGVD28 height' + (/HT2_2002/.test(p.systemeAlti) ? ' (HT2_2002v70)' : '');
     return s;
   }

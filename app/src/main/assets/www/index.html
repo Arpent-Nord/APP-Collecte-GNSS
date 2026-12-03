@@ -232,6 +232,16 @@ details summary { cursor: pointer; font-weight: 600; }
 .nompreview small { display: block; font-family: 'Barlow', sans-serif; font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--muted); margin-top: 2px; }
 .nompreview.vide { font-size: 16px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
 .curjob { font-family: 'Barlow Semi Condensed', sans-serif; font-size: 24px; font-weight: 700; letter-spacing: .04em; overflow-wrap: anywhere; }
+.caledit { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.caledit h3 { margin: 0 0 8px; font-size: 17px; }
+.caledit h4 { margin: 14px 0 6px; font-size: 14px; color: var(--muted); }
+table.calpairs { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; font-variant-numeric: tabular-nums; }
+table.calpairs th, table.calpairs td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; }
+table.calpairs th:first-child, table.calpairs td:first-child { text-align: left; }
+table.calpairs td.off { color: var(--muted); text-decoration: line-through; }
+table.calpairs button { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 6px; padding: 6px 8px; font-weight: 700; cursor: pointer; min-width: 34px; }
+table.calpairs button.on { background: var(--primary); color: var(--primary-ink); border-color: var(--primary); }
+table.calpairs .big { color: var(--bad); font-weight: 700; }
 .curjob small { display: block; font-family: 'Barlow', sans-serif; font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
 
 .inline > label { flex: 1; }
@@ -347,6 +357,73 @@ details summary { cursor: pointer; font-weight: 600; }
       </div>
       <p class="hint" id="jSepHint">Altitude = hauteur ellipsoïdale − N. Valeur à prendre d'un point connu du chantier (ex. Emlid Flow : hauteur ellipsoïdale − altitude). Valable pour un chantier de quelques centaines de mètres.</p>
       <div class="msg" id="jobMsg"></div>
+    </div>
+
+    <div class="card" id="calCard">
+      <h2>Calibration de site</h2>
+      <div class="stack">
+        <label>Calibration appliquée au travail<select id="jCal"></select></label>
+      </div>
+      <div class="msg" id="calInfo" style="display:none"></div>
+      <div class="row">
+        <button class="btn" id="calNewPairs" type="button">Nouvelle par paires</button>
+        <button class="btn" id="calNewFlow" type="button">Inscrire des paramètres</button>
+        <button class="btn" id="calMore" type="button">Compléter (nouvelle version)</button>
+      </div>
+      <div class="row">
+        <button class="btn" id="calExport" type="button">Exporter</button>
+        <label class="btn" for="calFile" style="display:inline-block;color:var(--ink);font-size:16px">Importer</label>
+        <input type="file" id="calFile" accept=".json,application/json" style="display:none">
+        <button class="btn danger" id="calDel" type="button">Supprimer</button>
+      </div>
+      <p class="hint">Même calcul qu’Emlid Flow : similitude à 4 paramètres en plan (décalage, rotation, échelle) et décalage ou plan incliné en altitude, par-dessus le système et le modèle d’altitude du travail. Chaque enregistrement crée une nouvelle version ; les points déjà mesurés gardent leurs coordonnées.</p>
+
+      <div id="calEdit" class="caledit" style="display:none">
+        <h3 id="calEditTitle">Nouvelle calibration</h3>
+        <div class="stack">
+          <label>Nom de la calibration<input id="calNom" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ex. REM SADB"></label>
+        </div>
+        <div id="calPairsBox">
+          <div class="stack" style="margin-top:12px">
+            <label>Point connu (références liées utilisables)<select id="calKnown"></select></label>
+            <label>Point mesuré au GNSS<select id="calMeas"></select></label>
+          </div>
+          <div class="row">
+            <label class="check"><input type="checkbox" id="calUseH" checked> Plan</label>
+            <label class="check"><input type="checkbox" id="calUseV" checked> Altitude</label>
+            <button class="btn primary" id="calAddPair" type="button">+ Ajouter la paire</button>
+          </div>
+          <p class="hint" id="calPairsHint"></p>
+          <div id="calPairs"></div>
+          <label class="check" style="margin-top:8px"><input type="checkbox" id="calPlane" checked> Plan incliné en altitude (3 paires et plus)</label>
+        </div>
+        <div id="calFlowBox" style="display:none">
+          <p class="hint">Valeurs de l’écran « Paramètres » de la localisation Emlid Flow (même système et même modèle de géoïde que le travail).</p>
+          <h4>Ajustement horizontal</h4>
+          <div class="grid">
+            <label>Décalage Est (m)<input id="calFdE" inputmode="decimal"></label>
+            <label>Décalage Nord (m)<input id="calFdN" inputmode="decimal"></label>
+            <label>Origine Est (m)<input id="calFoE" inputmode="decimal"></label>
+            <label>Origine Nord (m)<input id="calFoN" inputmode="decimal"></label>
+            <label>Rotation (secondes ″)<input id="calFrot" inputmode="decimal" placeholder="0° 0′ 0.0302″ → 0.0302"></label>
+            <label>Facteur d’échelle<input id="calFs" inputmode="decimal" placeholder="1"></label>
+          </div>
+          <h4>Plan incliné</h4>
+          <div class="grid">
+            <label>Décalage de l’altitude (m)<input id="calFdz" inputmode="decimal"></label>
+            <label></label>
+            <label>Pente Est (ppm)<input id="calFpE" inputmode="decimal" placeholder="0"></label>
+            <label>Pente Nord (ppm)<input id="calFpN" inputmode="decimal" placeholder="0"></label>
+            <label>Origine Est (m)<input id="calFzoE" inputmode="decimal"></label>
+            <label>Origine Nord (m)<input id="calFzoN" inputmode="decimal"></label>
+          </div>
+        </div>
+        <div class="msg" id="calResult" style="display:none"></div>
+        <div class="row">
+          <button class="btn primary" id="calSave" type="button">Enregistrer</button>
+          <button class="btn" id="calCancel" type="button">Annuler</button>
+        </div>
+      </div>
     </div>
 
     <div class="card" id="rfCard">
@@ -855,6 +932,7 @@ details summary { cursor: pointer; font-weight: 600; }
 <script src="js/survey.js"></script>
 <script src="js/flow360.js"></script>
 <script src="js/proj.js"></script>
+<script src="js/calib.js"></script>
 <script src="js/ntrip.js"></script>
 <script src="js/codes-data.js"></script>
 <script src="js/codes.js"></script>
@@ -870,5 +948,6 @@ details summary { cursor: pointer; font-weight: 600; }
 <script src="js/leve-codes.js"></script>
 <script src="js/refs-ui.js"></script>
 <script src="js/implantation.js"></script>
+<script src="js/calib-ui.js"></script>
 </body>
 </html>

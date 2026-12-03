@@ -55,13 +55,14 @@
     if (other.length) throw new Error('Point ' + other[0].name + ' dans un autre système (' + other[0].src.systeme + ') que le travail (' + sys + ')');
     return out;
   }
-  function currentSystem() { var hz = Proj.horizontalById(Ctx.job().hz); return hz.epsg ? 'EPSG:' + hz.epsg : 'Geographiques'; }
+  function currentSystem() { return Ctx.systemLabels(false).systeme; }
 
   /* Latitude, longitude NAD83(SCRS) et hauteur ellipsoïdale approchée d'un point plan (pour les facteurs et le CSV). */
   function geo(e, n, z) {
     var job = Ctx.job(), hz = Proj.horizontalById(job.hz);
     if (!hz.zone) return null;
-    var g = Proj.mtm(hz.zone).inverse(e, n);
+    var gr = Proj.toGrid(e, n, z, job);          // calibration de site retirée
+    var g = Proj.mtm(hz.zone).inverse(gr.e, gr.n); z = gr.z;
     if (hz.datum === 'NAD83') { var c = Proj.nad83ToCsrs(g.lat, g.lon); if (c) g = { lat: c.lat, lon: c.lon }; }
     var vt = Proj.verticalById(job.vt), N = null;
     if (vt.grid) N = Proj.gridValue(vt.grid, g.lat, g.lon);
@@ -124,8 +125,8 @@
     return {
       leve: Ctx.leve(), nom: name, code: code || '', note: '', codeDesc: Ctx.codeDescription(code || ''),
       est: c.e, nord: c.n, alt: hasZ ? c.z : null,
-      systeme: hz.epsg ? 'EPSG:' + hz.epsg : 'Geographiques',
-      systemeAlti: hasZ ? (vt.grid ? 'EPSG:10588 (' + vt.grid + ')' : vt.id === '10588-sep' ? 'EPSG:10588 (separation fixe)' : 'Ellipsoidale') : '',
+      systeme: Ctx.systemLabels(hasZ).systeme, systemeAlti: Ctx.systemLabels(hasZ).systemeAlti,
+      calib: job.cal ? Calib.snapshot(job.cal) : undefined,
       lat: g ? g.lat : null, lon: g ? g.lon : null, hEll: g ? g.hEll : null, sep: g ? g.N : null,
       type: type, formule: formule, start: new Date().toISOString()
     };

@@ -239,3 +239,13 @@ hauteur de référence du NMEA (comparer à Captivate sur un point connu). La co
 - Essayer l'interface dans un navigateur : ouvrir `app/src/main/assets/www/index.html` (mode simulation seulement).
 - Tests : `node tests/core.test.js`.
 - Compilation locale (Android Studio ou SDK Android installé) : `gradle assembleRelease`.
+
+## Calibration de site (onglet Travail)
+
+Même modèle qu'Emlid Flow (localisation) : similitude à 4 paramètres en plan (décalage Est/Nord autour d'une origine, rotation, facteur d'échelle) et décalage ou plan incliné en altitude, appliqués par-dessus la projection MTM et le modèle de géoïde du travail (`www/js/calib.js`, écran `www/js/calib-ui.js`). Validé contre une calibration Flow réelle : ≤ 1 mm en plan et en altitude.
+
+- **Nouvelle par paires** : point connu (référence liée utilisable : fichier du client, « Saisis au terrain ») ↔ point mesuré au GNSS. Moindres carrés : 1 paire = translation ; 2 et plus = 4 paramètres ; altitude : décalage (1-2 paires) ou plan incliné (3 et plus). Résidus en direct, chaque paire activable en plan (P) et en altitude (A). Brouillon gardé sur l'appareil : on peut mesurer entre deux paires.
+- **Inscrire des paramètres** : valeurs de l'écran « Paramètres » d'une localisation Flow.
+- Chaque enregistrement = nouvelle version (« REM SADB (2) »). La calibration choisie s'applique au travail si son système plan est le même ; la partie altitude, si le modèle d'altitude est le même. Les points notent « EPSG:2950 + CAL nom (version) » et gardent les paramètres utilisés ; l'export Flow 360 inscrit le nom de la calibration comme système.
+- **Exporter / Importer** (JSON + résidus CSV) pour passer une calibration d'un appareil à l'autre. Aucune calibration dans ce dépôt.
+- **Compléter (nouvelle version)** : repart des paires d'une calibration (de l'appareil ou importée d'un autre projet ou appareil), chacune avec ses coordonnées connues et la position GNSS brute du point mesuré ; on ajoute ou retire des paires et l'enregistrement crée la version suivante. Chaque paire garde sa date de mesure, sa date d'ajout et la version où elle est entrée ; la calibration affiche sa période de mesure (export CSV : colonnes Date_mesure, Ajout, Version_ajout).

@@ -8,7 +8,7 @@
   var Native = window.GnssNative || null;
   // La position (GGA) part vers le serveur NTRIP depuis le service natif (écran éteint compris).
   var NATIVE_GGA = !!(Native && Native.nativeGga && Native.nativeGga());
-  var STORE_SETTINGS = 'cg.settings.v1', STORE_POINTS = 'cg.points.v1', STORE_REF = 'cg.reference.v1', STORE_JOBS = 'cg.jobs.v1';
+  var STORE_SETTINGS = 'cg.settings.v1', STORE_POINTS = 'cg.points.v1', STORE_REF = 'cg.reference.v1', STORE_JOBS = 'cg.jobs.v1', STORE_CALIB = 'cg.calib.v1';
 
   // ---------- Stockage local (sur l'appareil seulement) ----------
   function load(key, def) { try { var v = localStorage.getItem(key); return v ? JSON.parse(v) : def; } catch (e) { return def; } }
@@ -17,6 +17,7 @@
   var settings = load(STORE_SETTINGS, {});
   var points = load(STORE_POINTS, []);
   var jobs = load(STORE_JOBS, {});      // { nom du travail : { created: ISO } }
+  var calibs = load(STORE_CALIB, []);   // calibrations de site (calib-ui.js), toutes versions, sur l'appareil seulement
 
   var FIELDS = ['selDriver', 'nHost', 'nPort', 'nUser', 'nPass', 'nMount', 'nGga', 'nAgent', 'bScreen', 'kSrc', 'kAgeMax', 'kBaseName', 'kBaseE', 'kBaseN', 'kBaseZ',
     'mLeve', 'mNom', 'mCode', 'mStr', 'jSS', 'jNum', 'jA', 'jSect', 'jType', 'jNat', 'mPole', 'cDur', 'cMin', 'cSH', 'cSV', 'cFix', 'jHz', 'jVt', 'jSep', 'jBaseMax'];
@@ -323,8 +324,9 @@
     if (r.n) {
       var cv = Proj.convert(r.lat, r.lon, r.hEll, job());
       r.est = cv.e; r.nord = cv.n; r.alt = cv.z; r.sep = cv.N; r.warn = cv.warn;
-      r.systeme = cv.hz.epsg ? 'EPSG:' + cv.hz.epsg : 'Geographiques';
-      r.systemeAlti = cv.z !== null ? 'EPSG:10588' + (cv.vt.grid ? ' (' + cv.vt.grid + ')' : ' (separation fixe)') : 'Ellipsoidale';
+      var sl = sysLabels(cv.hz, cv.vt, cv.z !== null, cv.cal);
+      r.systeme = sl.systeme; r.systemeAlti = cv.z !== null ? sl.systemeAlti : 'Ellipsoidale';
+      r.calib = cv.cal ? Calib.snapshot(cv.cal) : null;
     }
     r.baseKm = baseKm(); r.baseId = baseIdNow(); r.baseEcef = baseEcefNow();
     r.pdop = state.pdop !== undefined && Date.now() - (state.pdopAt || 0) < 10000 ? state.pdop : null;
@@ -396,6 +398,7 @@
       pole: r.pole, apc: r.apc, recepteur: state.driver ? state.driver.label : '', start: r.start, end: r.end,
       quality: r.quality, pdop: r.pdop, baseEcef: r.baseEcef
     };
+    if (r.calib) p.calib = r.calib;
     if (stake) { p.implante = stake.cible; p.type = 'mesure'; }
     points.push(p); save(STORE_POINTS, points);
     rememberCode(Codes.parseDesc(p.code).base);
@@ -452,8 +455,9 @@
     if (isNaN(e) || isNaN(n)) return null;
     var hz = Proj.horizontalById($('jHz').value);
     if (!hz.zone) return null;
-    var geo = Proj.mtm(hz.zone).inverse(e, n); // NAD83 ou SCRS : écart d'environ 1 m, négligeable pour une ligne de base
-    var z = numVal('kBaseZ', NaN), vt = Proj.verticalById($('jVt').value), N = null;
+    var gr = Proj.toGrid(e, n, numVal('kBaseZ', NaN), job());   // calibration de site retirée
+    var geo = Proj.mtm(hz.zone).inverse(gr.e, gr.n); // NAD83 ou SCRS : écart d'environ 1 m, négligeable pour une ligne de base
+    var z = isNaN(gr.z) ? NaN : gr.z, vt = Proj.verticalById($('jVt').value), N = null;
     if (vt.grid) N = Proj.gridValue(vt.grid, geo.lat, geo.lon);
     else if (vt.id === '10588-sep') N = numVal('jSep', NaN);
     var h = isNaN(z) ? (state.gga && state.gga.hEll !== null ? state.gga.hEll : 0) : z + (N === null || isNaN(N) ? 0 : N);
@@ -495,7 +499,23 @@
   }
 
   // ---------- Travail : nom du levé et systèmes ----------
-  function job() { return { hz: $('jHz').value, vt: $('jVt').value, sep: numVal('jSep', NaN) }; }
+  /* Calibration de site choisie pour le travail, si elle convient à son système plan.
+   * La partie altitude ne s'applique qu'avec le même modèle d'altitude que lors de la calibration. */
+  function currentCal() {
+    var id = settings.jCal; if (!id) return null;
+    var c = calibs.filter(function (x) { return x.id === id; })[0];
+    if (!c || c.hz !== $('jHz').value) return null;
+    return { id: c.id, nom: c.nom, version: c.version, h: c.h, z: c.vt === $('jVt').value ? c.z : null, zIgnoree: !!c.z && c.vt !== $('jVt').value };
+  }
+  function job() { return { hz: $('jHz').value, vt: $('jVt').value, sep: numVal('jSep', NaN), cal: currentCal() }; }
+  /* Systèmes notés aux points : « EPSG:2950 + CAL REM SADB (2) » quand une calibration s'applique. */
+  function sysLabels(hz, vt, hasZ, cal) {
+    var calTxt = cal ? ' + CAL ' + Calib.label(cal) : '';
+    return {
+      systeme: (hz.epsg ? 'EPSG:' + hz.epsg : 'Geographiques') + (cal && cal.h ? calTxt : ''),
+      systemeAlti: hasZ ? (vt.grid ? 'EPSG:10588 (' + vt.grid + ')' : vt.id === '10588-sep' ? 'EPSG:10588 (separation fixe)' : 'Ellipsoidale') + (cal && cal.z ? calTxt : '') : ''
+    };
+  }
   function fillSystems() {
     Proj.HORIZONTAL.forEach(function (sy) {
       var o = document.createElement('option'); o.value = sy.id; o.textContent = sy.label + (Proj.available(sy) ? '' : ' (grille requise)');
@@ -520,10 +540,14 @@
     if (!Proj.hasGrid('NA83SCRS')) msgs.push('Systèmes NAD83 (32186-32188) : grille de conversion NAD83 ↔ NAD83(SCRS) à installer.');
     if (hz.datum === 'NAD83') msgs.push('NAD83 (1986) : conversion par la grille NTv2 NA83SCRS du MRN (Québec).');
     if (state.lastWarn && /zone/.test(state.lastWarn)) msgs.unshift(state.lastWarn + '.');
+    var cal = currentCal(), calSel = settings.jCal ? calibs.filter(function (x) { return x.id === settings.jCal; })[0] : null;
+    if (calSel && !cal) msgs.push('Calibration ' + Calib.label(calSel) + ' faite en ' + Proj.horizontalById(calSel.hz).label.split(' — ')[0] + ' : non appliquée à ce système.');
+    if (cal && cal.zIgnoree) msgs.push('Calibration ' + Calib.label(cal) + ' : altitudes calculées avec un autre modèle ; seule la partie plane s\u2019applique.');
     var m = $('jobMsg'); m.textContent = msgs.join(' '); m.className = 'msg' + (msgs.length ? ' warn' : ''); m.style.display = msgs.length ? '' : 'none';
     var leve = $('mLeve').value.trim();
     $('jobLine').innerHTML = 'Levé <b>' + esc(leve || '(sans nom)') + '</b> · ' + esc(hz.label.split(' — ')[0]) + ' · ' +
-      esc(vt.id === 'ellips' ? 'hauteur ellipsoïdale' : vt.id === '10588-sep' ? 'CGVD28 (N = ' + (isNaN(numVal('jSep', NaN)) ? '?' : numVal('jSep', NaN).toFixed(3)) + ')' : 'CGVD28 ' + vt.grid);
+      esc(vt.id === 'ellips' ? 'hauteur ellipsoïdale' : vt.id === '10588-sep' ? 'CGVD28 (N = ' + (isNaN(numVal('jSep', NaN)) ? '?' : numVal('jSep', NaN).toFixed(3)) + ')' : 'CGVD28 ' + vt.grid) +
+      (cal ? ' · <b>calibration ' + esc(Calib.label(cal)) + '</b>' : '');
   }
   function updateGhost() {
     var v = $('mLeve').value;
@@ -1155,6 +1179,12 @@
       a.download = name; document.body.appendChild(a); a.click(); a.remove();
     },
     esc: esc, settings: settings, save: function () { save(STORE_SETTINGS, settings); },
+    /* Calibrations de site (calib-ui.js). */
+    calibs: function () { return calibs; },
+    saveCalibs: function () { save(STORE_CALIB, calibs); },
+    currentCal: currentCal,
+    systemLabels: function (hasZ) { return sysLabels(Proj.horizontalById($('jHz').value), Proj.verticalById($('jVt').value), hasZ, currentCal()); },
+    jobChanged: function () { updateJobUi(); renderJobBar(); renderRadio(); },
     /* Position actuelle du récepteur dans le système du travail (pour trier les points par proximité), ou null. */
     here: function () {
       var g = state.gga; if (!g || g.lat === null || Date.now() - state.lastGgaAt > 5000) return null;

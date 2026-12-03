@@ -210,13 +210,23 @@
         out.N = job.sep; out.z = hEll - job.sep;
       }
     }
+    // Calibration de site (calib.js) : appliquée par-dessus la projection et le géoïde ; on garde aussi la grille.
+    out.eg = out.e; out.ng = out.n; out.zg = out.z;
+    if (job.cal && root.Calib && out.e !== null) {
+      var k = root.Calib.apply(job.cal, out.e, out.n, out.z);
+      out.e = k.e; out.n = k.n; out.z = k.z; out.cal = job.cal;
+    }
     return out;
+  }
+  /* Coordonnées du travail (calibrées s'il y a lieu) → grille de la projection et altitude du géoïde. */
+  function toGrid(e, n, z, job) {
+    return job && job.cal && root.Calib ? root.Calib.inverse(job.cal, e, n, z) : { e: e, n: n, z: z };
   }
 
   var api = {
     TransverseMercator: TransverseMercator, mtm: mtm, mtmZoneFor: mtmZoneFor,
     HORIZONTAL: HORIZONTAL, VERTICAL: VERTICAL, horizontalById: horizontalById, verticalById: verticalById,
-    available: available, registerGrid: registerGrid, hasGrid: hasGrid, gridValue: gridValue, convert: convert,
+    available: available, registerGrid: registerGrid, hasGrid: hasGrid, gridValue: gridValue, convert: convert, toGrid: toGrid,
     ntv2Shift: ntv2Shift, nad83ToCsrs: nad83ToCsrs, csrsToNad83: csrsToNad83
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

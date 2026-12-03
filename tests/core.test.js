@@ -659,4 +659,36 @@ test('créer un travail : nom composé par les listes (client REM et NDA), codes
   Codes.applyReference(null);
 });
 
+test('calibration de site : modèle Flow (plan + plan incliné), inverse exacte, calcul par paires', () => {
+  const Calib = require(path.join(www, 'calib.js'));
+  // Paramètres fictifs (aucune donnée de chantier dans le dépôt).
+  const flow = Calib.fromFlow({ dE: 0.05, dN: -0.12, oE: 300000, oN: 5040000, rotSec: 12.5, s: 1.0000123, dz: 0.031, pEppm: -10, pNppm: 20, zoE: 300010, zoN: 5040020 });
+  const g = { e: 300250.123, n: 5039800.456, z: 45.678 };
+  const c = Calib.apply(flow, g.e, g.n, g.z), i = Calib.inverse(flow, c.e, c.n, c.z);
+  assert.ok(Math.abs(i.e - g.e) < 1e-7 && Math.abs(i.n - g.n) < 1e-7 && Math.abs(i.z - g.z) < 1e-9);      // aller-retour exact
+  const t = 12.5 * Math.PI / 180 / 3600, x = g.e - 300000, y = g.n - 5040000;
+  assert.ok(Math.abs(c.e - (300000.05 + 1.0000123 * (Math.cos(t) * x - Math.sin(t) * y))) < 1e-7);
+  assert.ok(Math.abs(c.z - (g.z + 0.031 - 10e-6 * (g.e - 300010) + 20e-6 * (g.n - 5040020))) < 1e-9);
+  // Paires générées par cette calibration : le calcul la retrouve (mêmes coordonnées partout).
+  const pairs = [[0, 0], [400, 50], [-300, 350], [120, -420], [-250, -200]].map(([de, dn], k) => {
+    const gg = { e: 300100 + de, n: 5040100 + dn, z: 40 + k }, kk = Calib.apply(flow, gg.e, gg.n, gg.z);
+    return { nom: 'P' + k, grille: gg, connu: { e: kk.e, n: kk.n, z: kk.z } };
+  });
+  const sol = Calib.solve(pairs);
+  assert.ok(sol.stats.rmsH < 1e-6 && sol.stats.rmsV < 1e-6);
+  assert.ok(Math.abs(sol.h.rotSec - 12.5) < 1e-4 && Math.abs(sol.h.s - 1.0000123) < 1e-9);
+  assert.ok(Math.abs(sol.z.pE + 10e-6) < 1e-9 && Math.abs(sol.z.pN - 20e-6) < 1e-9);
+  const far = { e: 302000, n: 5038000, z: 10 }, a = Calib.apply(flow, far.e, far.n, far.z), b = Calib.apply(sol, far.e, far.n, far.z);
+  assert.ok(Math.abs(a.e - b.e) < 1e-5 && Math.abs(a.n - b.n) < 1e-5 && Math.abs(a.z - b.z) < 1e-6);
+  // Une paire : translation seule ; deux paires en altitude : décalage seul ; paire exclue : résidu affiché, hors calcul.
+  const one = Calib.solve([pairs[0]]);
+  assert.strictEqual(one.h.s, 1); assert.strictEqual(one.h.rotSec, 0); assert.strictEqual(one.z.pE, 0);
+  const two = Calib.solve(pairs.slice(0, 2).map(p => Object.assign({}, p, { plan: false })));
+  assert.strictEqual(two.h, null); assert.strictEqual(two.z.pN, 0);
+  const bad = pairs.map(p => ({ ...p, connu: { ...p.connu } })); bad[4].connu.e += 0.05; bad[4].plan = false;
+  const ex = Calib.solve(bad);
+  assert.ok(ex.stats.rmsH < 1e-6 && Math.abs(ex.residus[4].dE - 0.05) < 1e-6);
+  assert.ok(Calib.solve(pairs, { planIncline: false }).z.pE === 0);
+});
+
 console.log(`\n${passed} tests réussis`);
