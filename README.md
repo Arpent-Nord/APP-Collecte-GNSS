@@ -108,7 +108,7 @@ Onglet Récepteur, carte « Travail écran éteint » : option « Garder l'écra
 - **Code (Pcode)** (onglet Mesure) : recherche par numéro, abréviation ou mot (526, GAR, garde), comme « Recherche de codes ». Les 8 derniers codes utilisés restent en raccourci.
 - **Description du point** au format `Pcode String.Contrôle` (ex. `526 1.1`) : numéro de ligne (bouton **Nouvelle** = ligne suivante + `.1`) et code de contrôle (.1 à .7). Le contrôle ne vaut que pour un point ; après `.2` (fermer), la ligne suivante est préparée. **Liaisons et calculs** : `_`, 2P, 2PD, 2D, 3PP, 4P, 3C, RECT s'ajoutent à la description.
 - **Nom du levé** `AAMMJJSECT#NATSS` (onglet Travail) : vérifié pendant la saisie (date, type, nature, votre code) ; « Composer le nom du levé » l'assemble à partir du secteur, du type et de la nature.
-- **Numéros de points** `AJJJSSNNN` (NDA-001 V03, 10.3 ; ex. 605957001) : A = dernier chiffre de l’année, JJJ = jour de l’année, SS = votre code (01 à 99), NNN = 001 à 199 en levé, 200 à 400 en implantation (type 2 du nom du levé). Le prochain numéro libre du jour est proposé (bouton **Prochain**). Mode « Libre » offert. Année en 0 : chiffre A à inscrire.
+- **Numéros de points** `AJJJSSNNN` (NDA-001 V03, 10.3 ; ex. 605957001) : A = dernier chiffre de l’année, JJJ = jour de l’année, SS = votre code (01 à 99), NNN = 001 à 799 en levé, 800 à 999 en implantation (type 2 du nom du levé, ou son équivalent client) — décision du 2026-12-03 (199 par jour, trop court en levé et en TQC). Le prochain numéro libre du jour est proposé (bouton **Prochain**). Mode « Libre » offert. Année en 0 : chiffre A à inscrire.
 - **Secteur** : inscrire un numéro de contrat (AN-26-005) donne le secteur par défaut (A005, NDA-001 5.3).
 - **reference.json** (Administration, `01_TRAITEMENT/_SYSTEME`) : se charge depuis l'onglet Travail ; seuls les codes d'arpenteurs et la table des natures sont gardés, **sur l'appareil seulement**. Sans lui : copie publique des natures.
 - La liste des codes (`www/js/codes-data.js`) est **générée** à partir de la version publiée de « Recherche de codes » :
@@ -188,7 +188,7 @@ Onglet **Mesure → Implantation**.
 - **Point** : choisir le point (du travail ou d'une référence liée, ex. `P1@implantation`) ; il n'est pas copié dans le levé.
 - **Ligne** : choisir A et B. Sans chaînage, l'écran donne le chaînage et le déport (+ droite / − gauche) de ta position et le ΔZ par rapport à la ligne ; avec un chaînage (et un déport), il guide vers ce point ; « − pas / + pas » avance de station en station.
 - **Guidage** : distance, Nord / Est, Avancer / Droite (après quelques pas, selon le sens de la marche), Déblai (couper) / Remblai (remplir) ; cible au centre, l'échelle suit la distance ; « SUR LA CIBLE » sous la tolérance (0,020 m par défaut). Écarts en grille (plan MTM).
-- **Mesurer le point implanté** : mesure normale (moyenne, critères) ; numéro d'implantation du jour (NDA-001 : 200 à 400) ; écarts à la cible notés au point et au travail ; onglet Points → « Exporter l'implantation » : `<travail>_IMPLANTATION.csv`.
+- **Mesurer le point implanté** : mesure normale (moyenne, critères) ; numéro d'implantation du jour (800 à 999) ; écarts à la cible notés au point et au travail ; onglet Points → « Exporter l'implantation » : `<travail>_IMPLANTATION.csv`.
 
 ## Mes contrats (affectations des arpenteurs)
 
@@ -202,6 +202,10 @@ Format attendu dans `reference.json` :
 ```
 
 `secteur` facultatif (défaut : 1re lettre + 3 derniers chiffres du contrat) ; `fin` vide = en cours ; contrat au statut fermé / archivé / inactif ignoré.
+
+**Nomenclature d'un client** (ex. REM) : un contrat peut porter `"nomenclature"` (gabarit, antennes et secteurs, types et natures du client, chacun avec son équivalent NDA, et `prefixe_archive`). Au terrain, l'arpenteur choisit antenne, secteur, type et nature **du client** et le travail porte le **nom du client** (ex. `260430DSJ5RC163`) : tous les exports (.txt, _MODIF, CSV) gardent ce nom. L'équivalent NDA-001 (ex. `260430RDSJ2INF63`) est calculé pour les plages de numéros et l'archivage ; c'est Gestion des levés qui renomme à l'archivage. Les données du client restent dans reference.json (appareil, SharePoint), jamais dans le dépôt ; `tests/exemple_nomenclature_client.json` est un exemple fictif.
+
+**Contrats WBS** (même structure que `CONTRAT_INFO.json` de Gestion des levés) : `"mode_secteur": "wbs"` et `"secteurs": [{ "code": "RDSJ", "wbs": "DSJ", "description": "…" }]`. En mode WBS, seuls les secteurs déclarés sont offerts (code de 4 caractères = préfixe client/projet + secteur du client, NDA-001 5.3) ; « Secteur du contrat » les liste, et taper le WBS du client (ex. DSJ) dans Secteur donne le code (RDSJ). Un seul contrat actif ou un seul secteur : choisi d'office.
 
 ## Corrections par radio (LoRa, UHF) ou modem du récepteur
 

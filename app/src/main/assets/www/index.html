@@ -289,9 +289,21 @@ details summary { cursor: pointer; font-weight: 600; }
         <details class="full"><summary>Composer le nom du levé</summary>
           <div class="grid" style="margin-top:8px">
             <label class="full" id="jContratWrap" style="display:none">Mon contrat (affectations d’aujourd’hui)<select id="jContrat"></select></label>
+            <label class="full" id="jSectSelWrap" style="display:none">Secteur du contrat (code · WBS du client · description)<select id="jSectSel"></select></label>
+            <div class="full" id="jClientBox" style="display:none">
+              <div class="grid">
+                <label>Antenne<select id="jCAnt"></select></label>
+                <label>Secteur<select id="jCSect"></select></label>
+                <label>Type de levé<select id="jCType"></select></label>
+                <label>Nature<select id="jCNat"></select></label>
+              </div>
+              <p class="hint" id="jClientHint"></p>
+            </div>
+            <div class="full grid" id="jNdaBox" style="margin:0">
             <label>Secteur (SECT, 4 car.)<input id="jSect" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="A005 ou AN-26-005"></label>
             <label>Type de levé (#)<select id="jType"></select></label>
             <label class="full">Nature (NAT)<select id="jNat"></select></label>
+            </div>
           </div>
           <div class="row"><button class="btn primary" id="btnCompose">Composer avec la date du jour</button></div>
           <p class="hint">Secteur : WBS (préfixe client/projet + secteur), sinon secteur du chef arpenteur, sinon 1re lettre + 3 derniers chiffres du contrat (AN-26-005 → A005).</p>

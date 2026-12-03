@@ -4,7 +4,7 @@
  *  - Ligne : chaînage et déport par rapport à la ligne A→B (+ droite / − gauche) ; chaînage et déport à implanter au choix.
  * Écarts en grille (plan MTM) : Nord / Est, et Avancer / Droite selon le sens de la marche ; ΔZ en Déblai / Remblai.
  * « Mesurer le point implanté » fait la mesure normale (moyenne, critères) : le point garde un numéro d'implantation
- * (NDA-001 : 200 à 400) et ses écarts à la cible ; le rapport s'exporte en <travail>_IMPLANTATION.csv.
+ * (800 à 999) et ses écarts à la cible ; le rapport s'exporte en <travail>_IMPLANTATION.csv.
  */
 (function (root) {
   'use strict';

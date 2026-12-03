@@ -532,9 +532,14 @@
     if (!v.trim()) { m.style.display = 'none'; return; }
     var r = Codes.validateLeve(v, ssValue());
     m.style.display = '';
-    if (r.ok) {
+    if (r.ok && r.client) {
+      var c = r.client;
+      m.className = 'msg ok'; m.textContent = 'Nom ' + c.profil + ' conforme : ' + c.antenne.nom + ' · ' + (c.secteur.description || c.secteur.code) + ' · ' + c.type.description + ' · ' + c.nature.description +
+        '. Archivage NDA-001 : ' + c.ndaNom + '.';
+    } else if (r.ok) {
       var nat = Codes.nat().filter(function (n) { return n.code === r.parts.nat; })[0], ty = Codes.types().filter(function (t) { return t.code === r.parts.type; })[0];
       m.className = 'msg ok'; m.textContent = 'Nom conforme : ' + (ty ? ty.description : '') + ' · ' + (nat ? nat.description : '') + ' · secteur ' + r.parts.sect + '.';
+    } else if (r.client) { m.className = 'msg warn'; m.textContent = r.errors.join(' · ') + '.';
     } else if (v.trim().length < 16) {
       m.className = 'msg'; m.textContent = 'En cours de saisie (' + v.trim().length + ' / 16).';
     } else { m.className = 'msg warn'; m.textContent = r.errors.join(' · ') + '. Le levé serait « À vérifier » au dépôt.'; }
@@ -563,7 +568,7 @@
     if ($('jNum').value === 'libre') h.textContent = 'Le nom suivant reprend le dernier en augmentant son numéro (P9 → P10).';
     else if (!ss) h.textContent = 'Inscrire votre code d\u2019arpenteur (SS) pour numéroter les points AJJJSS001.';
     else h.textContent = 'Aujourd\u2019hui : ' + Codes.pointPrefix(new Date(), ss, yr0 ? $('jA').value : null) + '001, ' +
-      'A = dernier chiffre de l\u2019année, JJJ = jour de l\u2019année, SS = votre code, NNN = 001 à 199 en levé, 200 à 400 en implantation (type 2)' + (yr0 ? ' ; année en 0 : A = dernier chiffre de l\u2019année avant le début du contrat' : '') + '.';
+      'A = dernier chiffre de l\u2019année, JJJ = jour de l\u2019année, SS = votre code, NNN = 001 à 799 en levé, 800 à 999 en implantation' + (yr0 ? ' ; année en 0 : A = dernier chiffre de l\u2019année avant le début du contrat' : '') + '.';
   }
   /* Prochain numéro AJJJSS### libre (tous les points de l'appareil), ou null si non applicable. */
   function autoPointName() {
@@ -577,7 +582,9 @@
   function refreshAutoName() {
     if ($('jNum').value !== 'an') return;
     var auto = autoPointName(), cur = $('mNom').value.trim();
-    if (auto && (!cur || /^\d{1,3}$/.test(cur) || (/^\d{9}$/.test(cur) && cur.slice(0, 6) !== auto.slice(0, 6)))) { $('mNom').value = auto; persistFields(); }
+    var rg = Codes.pointRange(leveType()), nnn = /^\d{9}$/.test(cur) ? +cur.slice(6) : null;
+    var horsPlage = nnn !== null && cur.slice(0, 6) === (auto || '').slice(0, 6) && (nnn < rg.min || nnn > rg.max);   // ex. travail d'implantation : 001 → 800
+    if (auto && (!cur || /^\d{1,3}$/.test(cur) || (/^\d{9}$/.test(cur) && cur.slice(0, 6) !== auto.slice(0, 6)) || horsPlage)) { $('mNom').value = auto; persistFields(); }
   }
   /* Contrats auxquels l'arpenteur est affecté aujourd'hui (reference.json, page Administration). */
   function renderContrats() {
@@ -589,22 +596,72 @@
     addOpt(sel, '', !ss ? '— Inscrire votre code d\u2019arpenteur —' : list.length ? '— Choisir (' + list.length + ') —' : 'Aucun contrat actif pour le code ' + ss + ' aujourd\u2019hui');
     list.forEach(function (c) { addOpt(sel, c.numero, c.numero + (c.nom ? ' · ' + c.nom : '') + (c.fin ? ' (jusqu\u2019au ' + c.fin + ')' : '')); });
     if (list.some(function (c) { return c.numero === cur; })) sel.value = cur;
+    else if (list.length === 1) { sel.value = list[0].numero; settings.jContrat = list[0].numero; save(STORE_SETTINGS, settings); }   // un seul contrat : choisi d'office
+    renderSecteurs();
+  }
+  function contratCourant() {
+    var n = $('jContrat').value;
+    return n ? Codes.contratsDe(ssValue()).filter(function (x) { return x.numero === n; })[0] || null : null;
+  }
+  /* Secteurs du contrat choisi (WBS du client) : l'arpenteur choisit, le code de 4 caractères va dans SECT. */
+  /* Contrat avec nomenclature du client (ex. REM) : on compose avec les codes du client seulement. */
+  function renderClient() {
+    var c = contratCourant(), prof = c && c.nomenclature;
+    $('jClientBox').style.display = prof ? '' : 'none'; $('jNdaBox').style.display = prof ? 'none' : '';
+    if (!prof) return false;
+    var fill = function (id, list, label, cur) {
+      var sel = $(id); sel.innerHTML = ''; addOpt(sel, '', '— ' + label + ' —');
+      list.forEach(function (x) { addOpt(sel, x.code, x.code + ' · ' + (x.nom || x.description)); });
+      if (list.some(function (x) { return x.code === cur; })) sel.value = cur; else if (list.length === 1) sel.value = list[0].code;
+    };
+    fill('jCAnt', prof.antennes, 'Antenne', settings.jCAnt);
+    var ant = prof.antennes.filter(function (a) { return a.code === $('jCAnt').value; })[0];
+    fill('jCSect', ant ? ant.secteurs.filter(function (x) { return x.utilise; }) : [], ant ? 'Secteur' : 'Choisir l\u2019antenne', settings.jCSect);
+    fill('jCType', prof.types, 'Type', settings.jCType);
+    fill('jCNat', prof.natures, 'Nature', settings.jCNat);
+    var ss = ssValue(), p = { antenne: $('jCAnt').value, secteur: $('jCSect').value, type: $('jCType').value, nature: $('jCNat').value, ss: ss };
+    var ok = p.antenne && p.secteur && p.type && p.nature && ss, nom = ok ? Codes.clientName(prof, p) : '', cl = ok ? Codes.clientLeve(nom) : null;
+    $('jClientHint').textContent = 'Nomenclature ' + prof.nom + ' pour les opérations' + (cl ? ' : ' + nom + ' (archivage NDA-001 : ' + cl.ndaNom + ').' : '.');
+    return true;
+  }
+  function renderSecteurs() {
+    if (renderClient()) { $('jSectSelWrap').style.display = 'none'; return; }
+    var c = contratCourant(), wrap = $('jSectSelWrap'), sel = $('jSectSel'), cur = $('jSect').value.trim().toUpperCase();
+    var secs = c ? c.secteurs : [];
+    wrap.style.display = secs.length > 1 || (secs.length && secs[0].wbs) ? '' : 'none';
+    sel.innerHTML = '';
+    addOpt(sel, '', '— Choisir le secteur (' + secs.length + ') —');
+    secs.forEach(function (x) { addOpt(sel, x.code, x.code + (x.wbs ? ' · ' + x.wbs : '') + (x.description ? ' · ' + x.description : '')); });
+    if (secs.some(function (x) { return x.code === cur; })) sel.value = cur;
+    else if (secs.length === 1) { sel.value = secs[0].code; $('jSect').value = secs[0].code; persistFields(); }
   }
   function contratChoisi() {
     var n = $('jContrat').value; settings.jContrat = n; save(STORE_SETTINGS, settings);
-    var c = n ? Codes.contratsDe(ssValue()).filter(function (x) { return x.numero === n; })[0] : null;
-    if (c && c.secteur) { $('jSect').value = c.secteur; persistFields(); }
+    var c = contratCourant();
+    if (c && c.secteurs.length && !c.secteurs.some(function (x) { return x.code === $('jSect').value.trim().toUpperCase(); })) { $('jSect').value = c.secteurs.length === 1 ? c.secteurs[0].code : ''; persistFields(); }
+    renderSecteurs();
     return c;
   }
   function composeLeve() {
     var ss = ssValue(), sect = $('jSect').value.trim().toUpperCase();
     if (!ss) { alertLeve('Inscrire votre code d\u2019arpenteur (SS) dans « Arpenteur et numérotation ».'); return; }
+    var cc0 = contratCourant();
+    if (cc0 && cc0.nomenclature) {
+      var p = { date: new Date(), antenne: $('jCAnt').value, secteur: $('jCSect').value, type: $('jCType').value, nature: $('jCNat').value, ss: ss };
+      if (!p.antenne || !p.secteur || !p.type || !p.nature) { alertLeve('Choisir l\u2019antenne, le secteur, le type et la nature (' + cc0.nomenclature.nom + ').'); return; }
+      var nom = Codes.clientName(cc0.nomenclature, p), cl = Codes.clientLeve(nom);
+      $('mLeve').value = nom; persistFields(); updateGhost(); updateJobUi(); registerJob(nom);
+      jobs[nom].contrat = { numero: cc0.numero, nom: cc0.nom };
+      jobs[nom].client = { profil: cc0.nomenclature.nom, nda: cl ? cl.ndaNom : '' };
+      save(STORE_JOBS, jobs); renderJobBar(); refreshAutoName();
+      return;
+    }
     if (!/^[A-Z0-9]{4}$/.test(sect)) { alertLeve('Le secteur compte 4 caractères (lettres ou chiffres).'); return; }
     if (!$('jNat').value) { alertLeve('Choisir la nature (NAT).'); return; }
     $('mLeve').value = Codes.leveName({ date: new Date(), sect: sect, type: $('jType').value, nat: $('jNat').value, ss: ss });
     persistFields(); updateGhost(); updateJobUi(); registerJob($('mLeve').value.trim());
-    var cn = $('jContrat').value, cc = cn ? Codes.contratsDe(ss).filter(function (x) { return x.numero === cn; })[0] : null;
-    if (cc && cc.secteur === sect) { jobs[$('mLeve').value.trim()].contrat = { numero: cc.numero, nom: cc.nom }; save(STORE_JOBS, jobs); }
+    var cc = contratCourant();
+    if (cc && cc.secteurs.some(function (x) { return x.code === sect; })) { jobs[$('mLeve').value.trim()].contrat = { numero: cc.numero, nom: cc.nom }; save(STORE_JOBS, jobs); }
     renderJobBar(); refreshAutoName();
   }
   function alertLeve(t) { var m = $('leveMsg'); m.style.display = ''; m.className = 'msg warn'; m.textContent = t; }
@@ -916,11 +973,18 @@
   });
   $('btnCompose').addEventListener('click', composeLeve);
   $('jContrat').addEventListener('change', contratChoisi);
+  ['jCAnt', 'jCSect', 'jCType', 'jCNat'].forEach(function (id) {
+    $(id).addEventListener('change', function () { settings[id] = this.value; if (id === 'jCAnt') settings.jCSect = ''; save(STORE_SETTINGS, settings); renderClient(); });
+  });
+  $('jSectSel').addEventListener('change', function () { if (this.value) { $('jSect').value = this.value; persistFields(); } });
   $('jSect').addEventListener('change', function () {
     // Un numéro de contrat donne le secteur par défaut : AN-26-005 -> A005, MA-26-0495 -> M495.
-    var d = Codes.defaultSector(this.value);
-    this.value = d || this.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
-    persistFields();
+    // Le WBS du client (ex. DSJ) donne le code du secteur déclaré pour le contrat choisi (ex. RDSJ).
+    var v = this.value.trim().toUpperCase(), c = contratCourant();
+    var w = c ? c.secteurs.filter(function (x) { return x.wbs && x.wbs.replace(/[^A-Z0-9]/g, '') === v.replace(/[^A-Z0-9]/g, ''); })[0] : null;
+    var d = w ? w.code : Codes.defaultSector(v);
+    this.value = d || v.replace(/[^A-Z0-9]/g, '').slice(0, 4);
+    persistFields(); renderSecteurs();
   });
   ['jSS', 'jNum', 'jA'].forEach(function (id) { $(id).addEventListener('change', function () { persistFields(); renderSS(); renderContrats(); updateGhost(); refreshAutoName(); }); });
   $('refFile').addEventListener('change', function () { if (this.files && this.files[0]) loadRefFile(this.files[0]); this.value = ''; });
@@ -1076,7 +1140,7 @@
       return { e: c.e, n: c.n, z: c.z, q: g.quality, qLabel: Nmea.FIX_LABELS[g.quality] || '',
         sh: gs && gs.sigmaLat !== null && gs.sigmaLon !== null ? Math.hypot(gs.sigmaLat, gs.sigmaLon) : null, sv: gs ? gs.sigmaAlt : null };
     },
-    /* Prochain numéro d'implantation du jour (NDA-001, 10.3 : 200 à 400), ou null sans code d'arpenteur. */
+    /* Prochain numéro d'implantation du jour (800 à 999), ou null sans code d'arpenteur. */
     stakeName: function () {
       var ss = ssValue(); if ($('jNum').value !== 'an' || !ss) return null;
       var yr0 = new Date().getFullYear() % 10 === 0;

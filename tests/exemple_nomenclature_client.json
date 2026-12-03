@@ -1,0 +1,59 @@
+{
+ "nom": "EXEMPLE",
+ "prefixe_archive": "R",
+ "antennes": [
+  {
+   "code": "D",
+   "nom": "Antenne D",
+   "secteurs": [
+    {
+     "code": "SJ",
+     "description": "Station J"
+    },
+    {
+     "code": "IA",
+     "description": "Interstation A"
+    },
+    {
+     "code": "RD",
+     "description": "Retiré",
+     "utilise": false
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "code": "1",
+   "description": "Levé",
+   "nda": "1"
+  },
+  {
+   "code": "2",
+   "description": "Contrôle",
+   "nda": "5"
+  },
+  {
+   "code": "3",
+   "description": "Tel que construit",
+   "nda": "4"
+  },
+  {
+   "code": "5",
+   "description": "Implantation",
+   "nda": "2"
+  }
+ ],
+ "natures": [
+  {
+   "code": "RC1",
+   "description": "Travaux civils",
+   "nda": "INF"
+  },
+  {
+   "code": "UDX",
+   "description": "Sous-terrain",
+   "nda": "UTI"
+  }
+ ]
+}

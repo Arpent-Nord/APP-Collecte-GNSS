@@ -90,11 +90,18 @@
     for (var i = 0; i < state.arpenteurs.length; i++) if (pad(state.arpenteurs[i].ss, 2) === pad(ss, 2)) return state.arpenteurs[i];
     return null;
   }
-  /* Vérifie un nom de levé. Retour : { ok, errors: [], parts } */
+  /* Vérifie un nom de levé. Retour : { ok, errors: [], parts }.
+   * Un nom au format d'un client (profil de nomenclature d'un contrat, ex. REM) est accepté : parts donne alors
+   * son équivalent NDA-001 (secteur d'archivage, type et nature convertis) et client décrit le nom du client. */
   function validateLeve(name, ss) {
     var s = String(name || '').trim().toUpperCase(), errors = [];
     var m = /^(\d{2})(\d{2})(\d{2})([A-Z0-9]{4})(\d)([A-Z]{3})(\d{2})$/.exec(s);
     if (!m) {
+      var cl = clientLeve(s);
+      if (cl) {
+        if (ss && pad(ss, 2) !== cl.parts.ss) cl.errors.push('Code d’arpenteur ' + cl.parts.ss + ' différent du vôtre (' + pad(ss, 2) + ')');
+        return { ok: !cl.errors.length, errors: cl.errors, parts: cl.nda, client: cl };
+      }
       errors.push(s.length !== 16 ? 'Le nom doit compter 16 caractères (' + s.length + ' inscrits)' : 'Forme attendue AAMMJJSECT#NATSS');
       return { ok: false, errors: errors, parts: null };
     }
@@ -108,14 +115,69 @@
     return { ok: !errors.length, errors: errors, parts: parts };
   }
 
+  // ---------- Nomenclature d'un client (par contrat) ----------
+  /* Profil (reference.json, contrat.nomenclature) :
+   *   { nom: 'REM', prefixe_archive: 'R', gabarit: [['date',6],['antenne',1],['secteur',2],['type',1],['nature',3],['ss',2]],
+   *     antennes: [{ code, nom, secteurs: [{ code, description, utilise }] }],
+   *     types: [{ code, description, nda }], natures: [{ code, description, nda }] }
+   * Au terrain on n'utilise que les codes du client ; l'équivalent NDA (archivage, plages de numéros) est calculé. */
+  var GABARIT_DEFAUT = [['date', 6], ['antenne', 1], ['secteur', 2], ['type', 1], ['nature', 3], ['ss', 2]];
+  function keepProfil(n) {
+    if (!n || !Array.isArray(n.antennes)) return null;
+    var up = function (x) { return String(x || '').toUpperCase(); };
+    return {
+      nom: n.nom || 'client', prefixe_archive: up(n.prefixe_archive),
+      gabarit: Array.isArray(n.gabarit) && n.gabarit.length ? n.gabarit.map(function (g) { return [String(g[0]), +g[1]]; }) : GABARIT_DEFAUT,
+      antennes: n.antennes.map(function (a) {
+        return { code: up(a.code), nom: a.nom || '', secteurs: (a.secteurs || []).map(function (x) { return { code: up(x.code), description: x.description || '', utilise: x.utilise !== false }; }) };
+      }),
+      types: (n.types || []).map(function (t) { return { code: up(t.code), description: t.description || '', nda: String(t.nda || '') }; }),
+      natures: (n.natures || []).map(function (t) { return { code: up(t.code), description: t.description || '', nda: up(t.nda) }; })
+    };
+  }
+  /* Nom du levé au format du client. p = { date (Date), antenne, secteur, type, nature, ss }. */
+  function clientName(prof, p) {
+    return prof.gabarit.map(function (g) {
+      var v = g[0] === 'date' ? yymmdd(p.date || new Date()) : g[0] === 'ss' ? pad(p.ss, 2) : String(p[g[0]] || '').toUpperCase();
+      return v;
+    }).join('');
+  }
+  /* Lit un nom selon le profil du client d'un contrat chargé ; null si aucun profil ne le reconnaît. */
+  function clientLeve(s) {
+    var cs = state.contrats || [];
+    for (var i = 0; i < cs.length; i++) {
+      var prof = cs[i].nomenclature; if (!prof) continue;
+      var len = prof.gabarit.reduce(function (t, g) { return t + g[1]; }, 0);
+      if (s.length !== len) continue;
+      var parts = {}, at = 0;
+      prof.gabarit.forEach(function (g) { parts[g[0]] = s.substr(at, g[1]); at += g[1]; });
+      if (!/^\d{6}$/.test(parts.date || '') || !/^\d{2}$/.test(parts.ss || '')) continue;
+      var ant = prof.antennes.filter(function (a) { return a.code === parts.antenne; })[0];
+      if (!ant) continue;                                     // pas ce client : on essaie le suivant
+      var errors = [], sec = ant.secteurs.filter(function (x) { return x.code === parts.secteur; })[0];
+      var ty = prof.types.filter(function (t) { return t.code === parts.type; })[0], na = prof.natures.filter(function (t) { return t.code === parts.nature; })[0];
+      var mo = +parts.date.slice(2, 4), dd = +parts.date.slice(4, 6);
+      if (mo < 1 || mo > 12 || dd < 1 || dd > 31) errors.push('Date ' + parts.date + ' invalide');
+      if (!sec) errors.push('Secteur « ' + parts.secteur + ' » absent de l’antenne ' + ant.code + ' (' + prof.nom + ')');
+      if (!ty) errors.push('Type « ' + parts.type + ' » absent des types ' + prof.nom);
+      if (!na) errors.push('Nature « ' + parts.nature + ' » absente des natures ' + prof.nom);
+      if (parts.ss === '00') errors.push('Code d\u2019arpenteur 00 invalide (01 à 99)');
+      var nda = { date: parts.date, sect: (prof.prefixe_archive + parts.antenne + parts.secteur).slice(-4), type: ty ? ty.nda : '', nat: na ? na.nda : '', ss: parts.ss };
+      return { profil: prof.nom, contrat: cs[i].numero, nom: s, parts: parts, antenne: ant, secteur: sec, type: ty, nature: na, errors: errors,
+        nda: nda, ndaNom: nda.date + nda.sect + nda.type + nda.nat + nda.ss };
+    }
+    return null;
+  }
+
   // ---------- Numéro de point : A JJJ SS 001 ----------
   /* A = dernier chiffre de l'année ; en année se terminant par 0, A est fourni (NDA-001, 10.3). */
   function pointPrefix(d, ss, aOverride) {
     var a = aOverride !== undefined && aOverride !== null && aOverride !== '' ? String(aOverride) : String(d.getFullYear() % 10);
     return a + pad(dayOfYear(d), 3) + pad(ss, 2);
   }
-  /* Plages NNN de la journée (NDA-001, 10.3, exemple) : 001 à 199 levé, 200 à 400 implantation (type 2). */
-  function pointRange(type) { return String(type) === '2' ? { min: 200, max: 400 } : { min: 1, max: 199 }; }
+  /* Plages NNN de la journée : 001 à 799 levé, 800 à 999 implantation (type 2 NDA, ou son équivalent client).
+   * (Décision de René, 2026-12-03 : 199 points par jour, c'est souvent trop court en levé et en TQC.) */
+  function pointRange(type) { return String(type) === '2' ? { min: 800, max: 999 } : { min: 1, max: 799 }; }
   /* Prochain numéro libre pour ce préfixe dans la plage, d'après les noms déjà utilisés.
    * Plage pleine : on continue après le plus grand numéro du jour. */
   function nextPointNumber(prefix, names, range) {
@@ -145,7 +207,16 @@
     // Contrats et affectations des arpenteurs (page Administration) : restent sur l'appareil, jamais dans le dépôt public.
     (ref.contrats || []).forEach(function (c) {
       if (!c || !c.numero) return;
-      kept.contrats.push({ numero: String(c.numero).toUpperCase(), nom: c.nom || '', secteur: String(c.secteur || defaultSector(c.numero) || '').toUpperCase(), statut: c.statut || 'actif' });
+      // Secteurs du contrat, comme CONTRAT_INFO.json de Gestion des levés : mode « wbs » = seuls les secteurs déclarés
+      // (préfixe client/projet + secteur = 4 car., avec le WBS du client) ; mode « contrat » = code du numéro + secteurs déclarés.
+      var secs = [];
+      (c.secteurs || []).forEach(function (x) {
+        var code = String(typeof x === 'string' ? x : (x && x.code) || '').toUpperCase();
+        if (/^[A-Z0-9]{4}$/.test(code)) secs.push({ code: code, wbs: String((x && x.wbs) || '').toUpperCase(), description: (x && x.description) || '' });
+      });
+      kept.contrats.push({ numero: String(c.numero).toUpperCase(), nom: c.nom || '', secteur: String(c.secteur || defaultSector(c.numero) || '').toUpperCase(),
+        statut: c.statut || 'actif', mode: c.mode_secteur === 'wbs' || c.mode === 'wbs' ? 'wbs' : 'contrat', secteurs: secs,
+        nomenclature: keepProfil(c.nomenclature) });
     });
     var ISO = /^\d{4}-\d{2}-\d{2}$/;
     (ref.affectations || []).forEach(function (a) {
@@ -164,9 +235,17 @@
       if (a.ss !== ss || a.debut > d || (a.fin && a.fin < d)) return;
       var c = byNum[a.contrat] || { numero: a.contrat, nom: '', secteur: defaultSector(a.contrat) || '', statut: 'actif' };
       if (/ferm|archiv|inactif/i.test(c.statut) || out.some(function (x) { return x.numero === c.numero; })) return;
-      out.push({ numero: c.numero, nom: c.nom, secteur: c.secteur, role: a.role, fin: a.fin });
+      out.push({ numero: c.numero, nom: c.nom, secteur: c.secteur, role: a.role, fin: a.fin, secteurs: secteursDe(c), nomenclature: c.nomenclature || null });
     });
     return out.sort(function (a, b) { return a.numero.localeCompare(b.numero); });
+  }
+  /* Secteurs (SECT) offerts pour un contrat : [{ code, wbs, description }]. */
+  function secteursDe(c) {
+    var out = [], seen = {};
+    function add(x) { if (x && x.code && !seen[x.code]) { seen[x.code] = 1; out.push(x); } }
+    if (c.mode !== 'wbs') add({ code: c.secteur || defaultSector(c.numero), wbs: '', description: 'Numéro de contrat' });
+    (c.secteurs || []).forEach(add);
+    return out;
   }
   function isoDay(dt) { return dt.getFullYear() + '-' + pad(dt.getMonth() + 1, 2) + '-' + pad(dt.getDate(), 2); }
   function applyReference(kept) {
@@ -182,6 +261,7 @@
     yymmdd: yymmdd, dayOfYear: dayOfYear, leveName: leveName, validateLeve: validateLeve,
     pointPrefix: pointPrefix, nextPointNumber: nextPointNumber, pointRange: pointRange, defaultSector: defaultSector,
     loadReference: loadReference, applyReference: applyReference, arpenteur: arpenteur, contratsDe: contratsDe,
+    clientName: clientName, clientLeve: function (n) { return clientLeve(String(n || '').trim().toUpperCase()); },
     hasAffectations: function () { return !!(state.affectations && state.affectations.length); },
     contrats: function () { return state.contrats || []; },
     nat: function () { return state.nat; }, types: function () { return state.types; },

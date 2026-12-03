@@ -357,15 +357,16 @@ test('reference.json : arpenteurs, natures, contrats et affectations retenus, ri
   assert.throws(() => Codes.loadReference({ autre: 1 }), /reference\.json/);
 });
 
-test('NDA-001 V03 : exemples officiels (605957001, 260804LOT41UTI63), plages NNN, SS 00, secteur par défaut', () => {
+test('NDA-001 V03 : exemples officiels (605957001, 260804LOT41UTI63), plages NNN (001-799, 800-999), SS 00, secteur par défaut', () => {
   assert.strictEqual(Codes.pointPrefix(new Date(2026, 1, 28), '57') + '001', '605957001');   // 10.3
   assert.ok(Codes.validateLeve('260804LOT41UTI63').ok);                                      // 10.2
   assert.ok(Codes.validateLeve('260804LOT41UTI00').errors.some((e) => /00/.test(e)));       // section 9 : 01 à 99
-  const pre = '630657', jour = ['630657001', '630657002', '630657200'];
-  assert.strictEqual(Codes.nextPointNumber(pre, jour, Codes.pointRange('1')), '630657003'); // levé : 001 à 199
-  assert.strictEqual(Codes.nextPointNumber(pre, jour, Codes.pointRange('2')), '630657201'); // implantation : 200 à 400
-  assert.strictEqual(Codes.nextPointNumber(pre, ['630657001'], Codes.pointRange('2')), '630657200');
-  assert.strictEqual(Codes.nextPointNumber(pre, ['630657199'], Codes.pointRange('1')), '630657200'); // plage pleine
+  const pre = '630657', jour = ['630657001', '630657002', '630657800'];
+  assert.strictEqual(Codes.nextPointNumber(pre, jour, Codes.pointRange('1')), '630657003'); // levé : 001 à 799
+  assert.strictEqual(Codes.nextPointNumber(pre, jour, Codes.pointRange('2')), '630657801'); // implantation : 800 à 999
+  assert.strictEqual(Codes.nextPointNumber(pre, ['630657001'], Codes.pointRange('2')), '630657800');
+  assert.strictEqual(Codes.nextPointNumber(pre, ['630657250'], Codes.pointRange('1')), '630657251'); // plus de saut à 200
+  assert.strictEqual(Codes.nextPointNumber(pre, ['630657799'], Codes.pointRange('1')), '630657800'); // plage pleine
   assert.strictEqual(Codes.defaultSector('AN-26-005'), 'A005');                              // 5.3
   assert.strictEqual(Codes.defaultSector('MA-26-552'), 'M552');
   assert.strictEqual(Codes.defaultSector('MA-26-0495'), 'M495');
@@ -600,6 +601,38 @@ test('reference.json : contrats et affectations (Administration), contrats actif
   assert.strictEqual(Codes.contratsDe('12', '2026-10-01').length, 0);
   Codes.applyReference(null);
   assert.strictEqual(Codes.hasAffectations(), false);
+});
+
+test('contrat en mode WBS : seuls les secteurs déclarés (préfixe + secteur du client = 4 car.), avec le WBS du client', () => {
+  Codes.applyReference(Codes.loadReference({ arpenteurs: [{ ss: 63, nom: 'A' }],
+    contrats: [{ numero: 'MA-26-461', nom: 'NOUVLR - REM', mode_secteur: 'wbs', secteurs: [{ code: 'rdsj', wbs: 'DSJ', description: 'Deux-Montagnes SJ' }, { code: 'RSIM', wbs: 'SIM' }, { code: 'TROPLONG' }] },
+      { numero: 'AN-26-005', nom: 'PONT', secteurs: ['CANP'] }],
+    affectations: [{ contrat: 'MA-26-461', ss: '63', debut: '2026-12-01' }, { contrat: 'AN-26-005', ss: '63', debut: '2026-12-01' }] }));
+  const [an, ma] = Codes.contratsDe('63', '2026-12-03');
+  assert.strictEqual(ma.secteurs.map(x => x.code + ':' + x.wbs).join(' '), 'RDSJ:DSJ RSIM:SIM');            // pas de M461 en mode WBS
+  assert.strictEqual(an.secteurs.map(x => x.code).join(' '), 'A005 CANP');                                  // mode contrat : défaut + déclarés
+  assert.strictEqual(Codes.validateLeve(Codes.leveName({ date: new Date(2026, 3, 30), sect: 'RDSJ', type: '5', nat: 'TOP', ss: '63' })).parts.sect, 'RDSJ');
+  Codes.applyReference(null);
+});
+
+test('nomenclature du client (REM) : nom des opérations, équivalent NDA pour l’archivage et les plages de numéros', () => {
+  const rem = JSON.parse(require('fs').readFileSync(path.join(__dirname, 'exemple_nomenclature_client.json'), 'utf8'));
+  Codes.applyReference(Codes.loadReference({ arpenteurs: [{ ss: 63, nom: 'A' }],
+    contrats: [{ numero: 'MA-26-999', nom: 'CLIENT FICTIF', nomenclature: rem }],
+    affectations: [{ contrat: 'MA-26-999', ss: '63', debut: '2026-01-01' }] }));
+  const c = Codes.contratsDe('63', '2026-12-03')[0];
+  const nom = Codes.clientName(c.nomenclature, { date: new Date(2026, 3, 30), antenne: 'D', secteur: 'SJ', type: '5', nature: 'RC1', ss: '63' });
+  assert.strictEqual(nom, '260430DSJ5RC163');                                // nom du client : 15 car., inchangé
+  const v = Codes.validateLeve(nom, '63');
+  assert.ok(v.ok, v.errors.join());
+  assert.strictEqual(v.client.ndaNom, '260430RDSJ2INF63');                   // archivage : R + DSJ, 5 → 2, RC1 → INF
+  assert.strictEqual(v.parts.type, '2');                                     // plages de numéros : implantation
+  assert.deepStrictEqual(Codes.pointRange(v.parts.type), { min: 800, max: 999 });
+  assert.ok(!Codes.validateLeve('260430DZZ5RC163').ok);                       // secteur inconnu de l'antenne
+  assert.ok(!Codes.validateLeve('260430DSJ4RC163').ok);                       // type 4 non offert
+  assert.ok(Codes.validateLeve('260430RDSJ2INF63').ok);                       // le nom NDA reste valide
+  Codes.applyReference(null);
+  assert.strictEqual(Codes.clientLeve('260430DSJ5RC163'), null);
 });
 
 console.log(`\n${passed} tests réussis`);
