@@ -39,7 +39,7 @@ header.top { position: sticky; top: 0; z-index: 5; background: var(--surface); b
 .btn-retour { display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line);
   background: var(--surface); color: var(--primary); text-decoration: none; font-weight: 600; font-size: 14px; white-space: nowrap; }
 h1 { margin: 0; font-size: 20px; font-weight: 700; flex: 1; }
-.theme { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 6px 9px; cursor: pointer; }
+.theme { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 6px 9px; cursor: pointer; flex: none; }
 
 .jobbar { display: block; width: 100%; text-align: left; margin: 6px 0 0; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--primary);
   background: var(--primary-soft); color: var(--ink); font-size: 14px; cursor: pointer; line-height: 1.25; }
@@ -232,6 +232,35 @@ details summary { cursor: pointer; font-weight: 600; }
 .nompreview small { display: block; font-family: 'Barlow', sans-serif; font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--muted); margin-top: 2px; }
 .nompreview.vide { font-size: 16px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
 .curjob { font-family: 'Barlow Semi Condensed', sans-serif; font-size: 24px; font-weight: 700; letter-spacing: .04em; overflow-wrap: anywhere; }
+/* Carte plein écran */
+.btn-carte { margin-left: auto; border: 1px solid var(--primary); background: var(--primary); color: var(--primary-ink); border-radius: 8px; padding: 6px 10px; flex: none; font-weight: 700; font-size: 15px; cursor: pointer; }
+.btn-carte + .theme { margin-left: 0; }
+body.map-open { overflow: hidden; }
+.mapov { position: fixed; inset: 0; z-index: 60; background: #11181a; display: flex; flex-direction: column; }
+.mapov[hidden] { display: none !important; }
+.maptop { display: flex; align-items: center; gap: 10px; padding: 8px 10px 4px; color: #e6eeed; }
+.mapx { border: 1px solid #2a3735; background: #182120; color: #e6eeed; border-radius: 8px; font-size: 18px; width: 44px; height: 44px; cursor: pointer; }
+.maptitle b { display: block; font-family: 'Barlow Semi Condensed', sans-serif; font-size: 18px; letter-spacing: .03em; }
+.maptitle small { display: block; font-size: 12px; color: #9aaba9; }
+.mapsearch { position: relative; padding: 0 10px 6px; }
+.mapsearch input { margin-top: 0; background: #182120; color: #e6eeed; border-color: #2a3735; font-size: 17px; padding: 10px 12px; }
+.mapres { position: absolute; left: 10px; right: 10px; top: 100%; z-index: 3; max-height: 50vh; overflow: auto; background: #182120; border: 1px solid #2a3735; border-radius: 8px; }
+.mapres button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid #2a3735; background: none; color: #e6eeed; padding: 10px 12px; font-size: 15px; cursor: pointer; }
+.mapres button small { float: right; color: #9aaba9; font-size: 12px; margin-left: 8px; }
+.mapres .hint { padding: 8px 12px; margin: 0; }
+#mapCv { flex: 1; width: 100%; min-height: 0; display: block; touch-action: none; }
+.maptools { position: absolute; right: 10px; top: 128px; display: flex; flex-direction: column; gap: 8px; }
+.maptools button { width: 48px; height: 48px; border-radius: 10px; border: 1px solid #2a3735; background: rgba(24,33,32,.92); color: #e6eeed; font-size: 18px; font-weight: 700; cursor: pointer; }
+.maptools button.on { background: #0b6e69; border-color: #2aa39b; }
+.mapsheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; background: var(--surface); color: var(--ink); border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; box-shadow: 0 -4px 18px rgba(0,0,0,.35); padding: 10px 12px 14px; max-height: 48vh; overflow: auto; }
+.mapsheet[hidden] { display: none !important; }
+.mshead b { font-family: 'Barlow Semi Condensed', sans-serif; font-size: 19px; overflow-wrap: anywhere; }
+.mshead small { display: block; color: var(--muted); font-size: 13px; }
+.msgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; font-variant-numeric: tabular-nums; font-size: 16px; font-weight: 600; }
+.msgrid small { display: block; font-size: 11px; color: var(--muted); font-weight: 600; }
+.msgrid.me { background: var(--primary-soft); border-radius: 8px; padding: 6px 8px; }
+.msbtns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.msbtns .btn { padding: 12px 14px; font-size: 15px; }
 .caledit { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .caledit h3 { margin: 0 0 8px; font-size: 17px; }
 .caledit h4 { margin: 14px 0 6px; font-size: 14px; color: var(--muted); }
@@ -266,6 +295,7 @@ table.calpairs .big { color: var(--bad); font-weight: 700; }
   <div class="toprow">
     <a class="btn-retour" id="btnRetour" href="https://arpent-nord.github.io/">‹ Boîte à outils</a>
     <h1>Collecte GNSS</h1>
+    <button class="btn-carte" id="btnMap" type="button" title="Carte du travail et des références">Carte</button>
     <button class="theme" id="btnTheme" title="Mode clair ou sombre">◐</button>
   </div>
   <button class="jobbar" id="jobBar" type="button"></button>
@@ -927,6 +957,23 @@ table.calpairs .big { color: var(--bad); font-weight: 700; }
   <div class="mode" id="modeInfo"></div>
 </main>
 
+
+<!-- ===================== CARTE (plein écran) ===================== -->
+<div class="mapov" id="mapOv" hidden>
+  <div class="maptop">
+    <button class="mapx" id="mapClose" type="button" title="Fermer la carte">✕</button>
+    <div class="maptitle"><b id="mapTitle"></b><small id="mapCount"></small></div>
+  </div>
+  <div class="mapsearch"><input id="mapQ" type="search" placeholder="Chercher un point (nom ou code)" autocomplete="off" autocapitalize="characters" spellcheck="false"><div class="mapres" id="mapRes" hidden></div></div>
+  <canvas id="mapCv"></canvas>
+  <div class="maptools">
+    <button type="button" id="mapMe" title="Centrer sur moi (toucher encore : suivre)">⌖</button>
+    <button type="button" id="mapFit" title="Tout voir">⤢</button>
+    <button type="button" id="mapLbl" title="Noms des points">Aa</button>
+    <button type="button" id="mapRefs" title="Références liées (fichiers, autres travaux)">Réf.</button>
+  </div>
+  <div class="mapsheet" id="mapSheet" hidden></div>
+</div>
 <script src="js/nmea.js"></script>
 <script src="js/drivers.js"></script>
 <script src="js/survey.js"></script>
@@ -949,5 +996,6 @@ table.calpairs .big { color: var(--bad); font-weight: 700; }
 <script src="js/refs-ui.js"></script>
 <script src="js/implantation.js"></script>
 <script src="js/calib-ui.js"></script>
+<script src="js/carte.js"></script>
 </body>
 </html>

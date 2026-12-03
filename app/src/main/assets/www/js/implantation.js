@@ -172,6 +172,7 @@
     var c = st.target || (me && li ? { e: me.e - li.uy * li.off, n: me.n + li.ux * li.off } : null);
     if (!c) return;
     var d = me ? Math.hypot(me.e - c.e, me.n - c.n) : 1, R = Math.min(s.w, s.h) / 2 - 18;
+    if (R <= 0) return;   // vue encore cachée (taille nulle)
     var span = Math.max(0.1, Math.pow(10, Math.ceil(Math.log10(Math.max(d * 1.25, 0.05))))), k = R / span;
     if (span / 2 > d * 1.25) { span /= 2; k = R / span; }
     var X = function (e) { return s.w / 2 + (e - c.e) * k; }, Y = function (n) { return s.h / 2 - (n - c.n) * k; };

@@ -249,3 +249,11 @@ Même modèle qu'Emlid Flow (localisation) : similitude à 4 paramètres en plan
 - Chaque enregistrement = nouvelle version (« REM SADB (2) »). La calibration choisie s'applique au travail si son système plan est le même ; la partie altitude, si le modèle d'altitude est le même. Les points notent « EPSG:2950 + CAL nom (version) » et gardent les paramètres utilisés ; l'export Flow 360 inscrit le nom de la calibration comme système.
 - **Exporter / Importer** (JSON + résidus CSV) pour passer une calibration d'un appareil à l'autre. Aucune calibration dans ce dépôt.
 - **Compléter (nouvelle version)** : repart des paires d'une calibration (de l'appareil ou importée d'un autre projet ou appareil), chacune avec ses coordonnées connues et la position GNSS brute du point mesuré ; on ajoute ou retire des paires et l'enregistrement crée la version suivante. Chaque paire garde sa date de mesure, sa date d'ajout et la version où elle est entrée ; la calibration affiche sa période de mesure (export CSV : colonnes Date_mesure, Ajout, Version_ajout).
+
+## Carte (bouton « Carte » du bandeau)
+
+Carte plein écran du travail, par-dessus n'importe quel onglet (`www/js/carte.js`) : points du travail avec les lignes des codes (couleurs des calques), références liées visibles (croix cyan si utilisables, grises sinon), position du récepteur et sa précision, dans le système du travail (calibration comprise). Zoom à deux doigts, déplacement au doigt, ⌖ centrer sur moi (2e toucher : suivre), ⤢ cadrer le travail / tout, Aa noms des points, Réf. afficher ou masquer les références, recherche par nom ou code.
+
+- **Toucher un point** : fiche (E, N, Z, source ; distance, gisement et ΔZ depuis ma position, en direct) et actions : Implanter, Contrôler (point lié), Point connu (calibration), Copier dans le levé (point lié).
+- **Toucher un 2e point** : ligne A→B (gisement, distance H, ΔZ, pente, distance inclinée, ΔE/ΔN), Implanter la ligne, Inverser A↔B.
+- Les actions passent par les écrans existants (implantation, contrôle, calibration) ; la carte ne modifie rien elle-même.
