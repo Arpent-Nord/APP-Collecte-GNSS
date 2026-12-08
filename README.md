@@ -258,3 +258,19 @@ Carte plein écran du travail, par-dessus n'importe quel onglet (`www/js/carte.j
 - **Toucher un 2e point** : ligne A→B (gisement, distance H, ΔZ, pente, distance inclinée, ΔE/ΔN), Implanter la ligne, Inverser A↔B.
 - Les actions passent par les écrans existants (implantation, contrôle, calibration) ; la carte ne modifie rien elle-même.
 - **Sans récepteur branché** : la carte affiche la position approchée de la tablette (GNSS interne d'Android, sinon réseau), point gris avec cercle de précision (« Tablette ±4 m »), et la fiche donne « De moi ≈ (tablette) » en mètres entiers et en degrés. Autorisation de localisation demandée à la première ouverture de la carte sans récepteur ; arrêtée à la fermeture de la carte ou dès que le récepteur donne une position. Cette position ne sert jamais à mesurer, implanter ou calibrer (module natif : `MainActivity.startDeviceLocation`, événement `devloc`).
+
+## Mesure point par point (essai.30, fiche d'essai RS80 du 2026-12-07)
+
+- **Barre d'action fixe** en bas de l'écran Mesure : point, description (ex. `430 1.1`) et gros bouton **Mesurer**, toujours visibles sans défiler (masquée en levé par codes et en implantation, qui ont leur propre bouton).
+- **Enregistrement automatique** (critère « Enregistrer automatiquement si les critères sont respectés », coché par défaut) : le point est conservé sans dialogue, avec un message bref (précisions H / V). Le dialogue Conserver / Reprendre / Rejeter n'apparaît que si un critère n'est pas respecté, si l'âge des corrections dépasse le seuil, en implantation ou en contrôle (écarts à voir).
+- **Après l'enregistrement** : retour en haut de l'écran, numéro de point incrémenté, code et ligne gardés, contrôle avancé (`.1` début de ligne → point de la ligne), vibration et bip courts.
+- **Ligne de base longue** (au-delà du seuil de l'onglet Travail) : avertissement une seule fois par session ; la distance reste dans le résultat et au point.
+- **Implantation** : la cible appartient au travail où elle a été choisie ; ouvrir ou changer de travail la vide.
+
+## Fiabilité des données (lot 1, fiche d'essai RS80 du 2026-12-07)
+
+- **Code enregistré = code affiché (E.1)** : un code tapé dans la recherche est appliqué s'il est sans ambiguïté (numéro exact « 211 », abréviation exacte « POE », ou un seul résultat), sinon **Mesurer est bloqué** (« Choisir le code dans la liste »). La barre Mesurer affiche la description et l'abréviation ; la description est figée au moment de Mesurer et montrée dans le résultat (« Description enregistrée »).
+- **Numéros (E.2)** : en levé, 001–799 ; 800–999 seulement en implantation. Quitter l'implantation ou mesurer en levé remet le numéro dans la plage du levé.
+- **Implantation (C.1–C.4)** : cible vidée à l'ouverture ou au changement de travail (le mode Implantation se referme) ; seuls les points du travail courant et des références liées (utilisables) à ce travail sont acceptés ; garde-fou « Cible éloignée » au-delà de la distance max. (2 km par défaut, réglable) qui bloque la mesure ; cible affichée avec sa source et son travail.
+- **Onglet Points (E.3)** : colonnes Code (avec abréviation) et Description (Pcode String.Contrôle) ; ✎ corrige la description d'un point, l'ancienne valeur est gardée (trace, étiquette « corrigé »).
+- **Déposer au bureau (F.1–F.6)** : onglet Points, bouton « Déposer au bureau (OneDrive) » : le levé brut (`<levé>.txt`) et le corrigé (`<levé>_MODIF.txt`, toujours produit, identique au brut sans correction) partent **ensemble** par le partage Android, directement à l'application OneDrive (le Disque Google n'est pas proposé ; sans OneDrive, sélecteur de partage sans le Disque Google). Points triés par numéro. Boîte de dépôt rappelée (réglable) ; message de confirmation au retour. « Enregistrer le levé sur l'appareil » reste offert. Notes techniques dans « Détails des fichiers ». Module natif : `DepotProvider` (fichiers du cache lus par le partage) et `MainActivity.shareFiles`.

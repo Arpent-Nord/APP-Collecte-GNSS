@@ -20,7 +20,7 @@
   var calibs = load(STORE_CALIB, []);   // calibrations de site (calib-ui.js), toutes versions, sur l'appareil seulement
 
   var FIELDS = ['selDriver', 'nHost', 'nPort', 'nUser', 'nPass', 'nMount', 'nGga', 'nAgent', 'bScreen', 'kSrc', 'kAgeMax', 'kBaseName', 'kBaseE', 'kBaseN', 'kBaseZ',
-    'mLeve', 'mNom', 'mCode', 'mStr', 'jSS', 'jNum', 'jA', 'jSect', 'jType', 'jNat', 'mPole', 'cDur', 'cMin', 'cSH', 'cSV', 'cFix', 'jHz', 'jVt', 'jSep', 'jBaseMax'];
+    'mLeve', 'mNom', 'mCode', 'mStr', 'jSS', 'jNum', 'jA', 'jSect', 'jType', 'jNat', 'mPole', 'cDur', 'cMin', 'cSH', 'cSV', 'cFix', 'cAuto', 'jHz', 'jVt', 'jSep', 'jBaseMax'];
   var LEVE_TEMPLATE = 'AAMMJJSECT#NATSS';
   function restoreFields() {
     FIELDS.forEach(function (id) {
@@ -111,6 +111,14 @@
     $('btnMeasure').disabled = !state.connected || !fresh || measuring || !!state.pending || !jw.ok;
     $('jobWarn').style.display = jw.ok ? 'none' : ''; if (!jw.ok) $('jobWarn').textContent = jw.why;
     $('btnMeasure').textContent = measuring ? 'Mesure en cours' : 'Mesurer';
+    $('mbName').textContent = $('mNom').value.trim() || '—';
+    var tc = typedCode(), kc = codeBase ? Codes.byCode(codeBase) : null;
+    $('mbDesc').textContent = ($('mCode').value.trim() || '—') + (kc && kc.aph ? ' ' + kc.aph : '');
+    var mw = $('mbWarn');
+    if (tc.state === 'pending') { mw.style.display = ''; mw.className = 'mbwarn bad'; mw.textContent = 'Choisir le code dans la liste (« ' + tc.q + ' » tapé, code actif ' + (codeBase || 'aucun') + ')'; }
+    else if (tc.state === 'auto') { var kk = Codes.byCode(tc.code); mw.style.display = ''; mw.className = 'mbwarn'; mw.textContent = 'Code ' + tc.code + (kk && kk.aph ? ' ' + kk.aph : '') + ' sera appliqué à la mesure'; }
+    else mw.style.display = 'none';
+    if (tc.state === 'pending' && !measuring) $('btnMeasure').disabled = true;
   }
   setInterval(function () { state.rate = state.ggaCount; state.ggaCount = 0; }, 1000);
   setInterval(render, 250);
@@ -298,8 +306,13 @@
   // ---------- Mesure ----------
   function numVal(id, def) { var v = parseFloat(String($(id).value).replace(',', '.')); return isNaN(v) ? def : v; }
   function startMeasure() {
+    // E.1 : le code tapé est appliqué s'il est sans ambiguïté ; sinon on ne mesure pas avec un autre code que celui affiché.
+    if (!applyTypedCode()) { alertMsg('Choisir le code dans la liste : « ' + $('codeQ').value.trim() + ' » ne désigne pas un seul code (code actif : ' + (codeBase || 'aucun') + ').'); $('codeQ').focus(); renderCodeList(); return; }
+    // E.2 : en levé, numéro dans 001–799 ; 800–999 réservé aux points d'implantation.
+    if (!(window.Stake && Stake.active())) refreshAutoName();
     persistFields();
     if (!$('mNom').value.trim()) { alertMsg('Indiquer un nom de point.'); return; }
+    state.measDesc = $('mCode').value.trim();
     state.recorder = new Survey.Recorder({
       durationSec: numVal('cDur', 5), minEpochs: numVal('cMin', 3),
       maxSigmaH: numVal('cSH', 2) / 100, maxSigmaV: numVal('cSV', 3) / 100,
@@ -328,17 +341,24 @@
       r.systeme = sl.systeme; r.systemeAlti = cv.z !== null ? sl.systemeAlti : 'Ellipsoidale';
       r.calib = cv.cal ? Calib.snapshot(cv.cal) : null;
     }
+    r.desc = state.measDesc !== undefined ? state.measDesc : $('mCode').value.trim();   // E.1 : description affichée au moment de Mesurer
     r.baseKm = baseKm(); r.baseId = baseIdNow(); r.baseEcef = baseEcefNow();
     r.pdop = state.pdop !== undefined && Date.now() - (state.pdopAt || 0) < 10000 ? state.pdop : null;
     r.corrSrc = corrSourceLabel(); r.ageMax = state.measAgeMax;
     var ageLim = numVal('kAgeMax', 5);
     if (r.n && r.ageMax !== null && r.ageMax !== undefined && r.ageMax > ageLim) {
       r.reasons.push('Âge des corrections jusqu\u2019à ' + r.ageMax.toFixed(1) + ' s (> ' + ageLim + ' s) : liaison ' + (radioMode() ? 'radio' : 'Internet') + ' faible, vérifier ou répéter');
-      r.baseWarn = true;
+      r.baseWarn = true; r.ageWarn = true;
     }
+    // B.5 : ligne de base longue — avertie une seule fois par session (l'info reste dans le résultat et au point).
+    var baseNote = '';
     if (r.n && r.baseKm !== null && r.baseKm > numVal('jBaseMax', 10)) {
-      r.reasons.push('Ligne de base ' + r.baseKm.toFixed(1) + ' km > ' + numVal('jBaseMax', 10) + ' km : altitude moins fiable, répéter plus tard ou fermer sur un repère');
-      r.baseWarn = true;
+      r.baseFar = true;
+      if (!state.baseWarned) {
+        state.baseWarned = true;
+        baseNote = 'Ligne de base ' + r.baseKm.toFixed(1) + ' km > ' + numVal('jBaseMax', 10) + ' km : altitude moins fiable, répéter plus tard ou fermer sur un repère (avertissement affiché une fois par session)';
+        r.reasons.push(baseNote); r.baseWarn = true;
+      }
     }
     state.pending = r;
     var box = $('result'); box.style.display = 'block';
@@ -349,7 +369,7 @@
     else { msg.className = 'msg bad'; msg.textContent = r.reasons.join(' · ') || 'Mesure invalide.'; }
     var rows = [];
     if (r.n) {
-      rows = [];
+      rows = [['Description enregistrée', '<b>' + esc(r.desc || '(aucune)') + '</b>' + (codeDescription(r.desc) ? ' · ' + esc(codeDescription(r.desc)) : '')]];
       if (r.est !== null) rows.push(['Est / Nord', r.est.toFixed(3) + ' / ' + r.nord.toFixed(3)]);
       if (r.alt !== null) rows.push(['Altitude CGVD28', r.alt.toFixed(3) + ' m']);
       if (r.warn) rows.push(['Avertissement', esc(r.warn)]);
@@ -367,6 +387,30 @@
     $('rList').innerHTML = rows.map(function (x) { return '<dt>' + x[0] + '</dt><dd>' + x[1] + '</dd>'; }).join('');
     $('btnKeep').disabled = !r.n;
     $('btnKeep').textContent = r.ok ? 'Conserver' : 'Conserver quand même';
+    // B.3 : enregistrement automatique si les critères sont respectés (pas en implantation ni en contrôle : écarts à voir).
+    var special = (window.Stake && Stake.active()) || (window.Refs && Refs.control.active());
+    if (r.ok && r.n && !r.ageWarn && $('cAuto').checked && !special) {
+      var nm = $('mNom').value.trim();
+      keepPoint();
+      if (state.pending) $('result').scrollIntoView({ block: 'center' });
+      else toast('Point ' + nm + ' enregistré · H ' + fmtCm(r.sigmaH) + ' / V ' + fmtCm(r.sigmaV) + (baseNote ? ' — ' + baseNote : ''), baseNote ? 'warn' : '', baseNote ? 7000 : 2500);
+    } else box.scrollIntoView({ block: 'center' });
+  }
+  var toastTimer = null;
+  function toast(t, cls, ms) {
+    var el = $('toast'); el.textContent = t; el.className = 'toast on' + (cls ? ' ' + cls : '');
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.className = 'toast' + (cls ? ' ' + cls : ''); }, ms || 2500);
+  }
+  /* B.4 : signal court (vibration + bip) quand un point est enregistré. */
+  var audioCtx = null;
+  function signalSaved() {
+    try { if (navigator.vibrate) navigator.vibrate(120); } catch (e) { /* sans vibreur */ }
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.frequency.value = 1320; g.gain.value = 0.15; o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + 0.12);
+    } catch (e) { /* audio indisponible */ }
   }
   function keepPoint() {
     var r = state.pending; if (!r || !r.n) return;
@@ -389,8 +433,8 @@
     var stake = window.Stake && Stake.active() ? Stake.record(r, $('mLeve').value.trim(), $('mNom').value.trim()) : null;
     if (stake) ctlNote = (ctlNote + ' ' + stake.note).trim();
     var p = {
-      leve: $('mLeve').value.trim(), nom: $('mNom').value.trim(), code: $('mCode').value.trim(), note: ($('mNote').value.trim() + (ctlNote ? ' ' + ctlNote : '')).trim(),
-      codeDesc: codeDescription($('mCode').value), type: 'mesure',
+      leve: $('mLeve').value.trim(), nom: $('mNom').value.trim(), code: r.desc !== undefined ? r.desc : $('mCode').value.trim(), note: ($('mNote').value.trim() + (ctlNote ? ' ' + ctlNote : '')).trim(),
+      codeDesc: codeDescription(r.desc !== undefined ? r.desc : $('mCode').value), type: 'mesure',
       est: r.est, nord: r.nord, alt: r.alt, systeme: r.systeme, systemeAlti: r.systemeAlti, sep: r.sep,
       baseKm: r.baseKm, baseId: r.baseId, corrSrc: r.corrSrc, ageMax: r.ageMax,
       lat: r.lat, lon: r.lon, hEll: r.hEll, sigmaH: r.sigmaH, sigmaV: r.sigmaV, n: r.n, rejected: r.rejected,
@@ -409,6 +453,9 @@
     state.pending = null; state.recorder = null;
     $('result').style.display = 'none'; $('prog').style.width = '0%';
     renderPoints();
+    // B.4 : prêt pour le suivant — retour en haut (point par point), numéro incrémenté, code et ligne gardés, contrôle avancé.
+    signalSaved();
+    if (!(window.LeveCodes && LeveCodes.active()) && !(window.Stake && Stake.active())) window.scrollTo(0, 0);
   }
   function dropPoint() { state.pending = null; state.recorder = null; $('result').style.display = 'none'; $('prog').style.width = '0%'; }
   function redo() { dropPoint(); startMeasure(); }
@@ -764,6 +811,15 @@
     });
     box.classList.toggle('on', list.length > 0 && q.trim().length > 0);
   }
+  /* E.1 : état de la recherche de code — vide, résolue (un seul code) ou en attente d'un choix dans la liste. */
+  function typedCode() {
+    if ((window.LeveCodes && LeveCodes.active())) return { state: 'none' };
+    var q = $('codeQ').value.trim(); if (!q) return { state: 'none' };
+    var c = Codes.resolveTyped(q);
+    if (c && c === codeBase) return { state: 'same', code: c };
+    return c ? { state: 'auto', code: c, q: q } : { state: 'pending', q: q };
+  }
+  function applyTypedCode() { var t = typedCode(); if (t.state === 'auto' || t.state === 'same') pickCode(t.code); return typedCode().state !== 'pending'; }
   function pickCode(code) {
     if (code !== codeBase) { $('mStr').value = nextString(code); $('mCtl').value = '.1'; }
     codeBase = code;
@@ -849,10 +905,27 @@
       var p = x.p, i = x.i;
       var f3 = function (v) { return v === null || v === undefined ? '—' : v.toFixed(3); };
       var theo = p.type && p.type !== 'mesure';
-      return '<tr><td' + (theo ? ' class="theo" title="' + esc(p.type + (p.formule ? ' : ' + p.formule : '')) + '"' : '') + '>' + esc(p.nom) + '</td><td>' + esc(p.code) + '</td><td class="num">' + f3(p.est) + '</td><td class="num">' + f3(p.nord) +
+      var d = Codes.parseDesc(p.code), k = d.base ? Codes.byCode(d.base) : null, hist = p.codeHist && p.codeHist.length;
+      var codeTd = d.base ? esc(d.base) + (k && k.aph ? ' ' + esc(k.aph) : '') : '—';
+      var descTd = esc(p.code || '') + (hist ? ' <span class="corr" title="' + esc(p.codeHist.map(function (h) { return h.date.slice(0, 16).replace('T', ' ') + ' : ' + (h.ancien || '(vide)') + ' → ' + h.nouveau; }).join('\n')) + '">corrigé</span>' : '');
+      return '<tr><td' + (theo ? ' class="theo" title="' + esc(p.type + (p.formule ? ' : ' + p.formule : '')) + '"' : '') + '>' + esc(p.nom) + '</td><td>' + codeTd + '</td><td>' + descTd + ' <button class="btn edit" data-edit="' + i + '" title="Corriger la description (code) du point">✎</button></td><td class="num">' + f3(p.est) + '</td><td class="num">' + f3(p.nord) +
         '</td><td class="num">' + f3(p.alt) + '</td><td class="num">' + fmtCm(p.sigmaH) + '</td><td class="num">' + fmtCm(p.sigmaV) +
         '</td>' + (all ? '<td>' + esc(p.leve || '') + '</td>' : '') + '<td><button class="btn danger" data-del="' + i + '" title="Supprimer">✕</button></td></tr>';
     }).join('');
+  }
+  /* E.3 : corriger la description (code) d'un point déjà levé ; l'ancienne valeur est gardée (trace). */
+  function editPointCode(i) {
+    var p = points[i]; if (!p) return;
+    var nv = prompt('Description du point ' + p.nom + ' (Pcode String.Contrôle, ex. 652 1.1) :', p.code || '');
+    if (nv === null) return;
+    nv = nv.trim().replace(/\s+/g, ' ');
+    if (nv === (p.code || '')) return;
+    var base = Codes.parseDesc(nv).base;
+    if (base && !Codes.byCode(base) && !confirm('Le code « ' + base + ' » n\u2019est pas dans la liste des Pcodes. Garder quand même ?')) return;
+    p.codeHist = p.codeHist || [];
+    p.codeHist.push({ ancien: p.code || '', nouveau: nv, date: new Date().toISOString(), ss: ssValue() || '' });
+    p.code = nv; p.codeDesc = codeDescription(nv);
+    save(STORE_POINTS, points); renderPoints();
   }
   function exportCsv() {
     var cur = $('mLeve').value.trim(), list = $('ptAll').checked ? points : points.filter(function (p) { return (p.leve || '') === cur; });
@@ -964,6 +1037,7 @@
           $('mountSelWrap').style.display = '';
           setNtripMsg(list.length + ' point(s) de montage reçu(s). Les réseaux (VRS) et les flux multi-constellations sont en tête de liste.', 'ok');
           break;
+        case 'share': document.dispatchEvent(new CustomEvent('cg:share', { detail: ev })); break;
         case 'file':
           var pm = $('ptMsg'); pm.style.display = 'block';
           pm.className = 'msg ' + (ev.ok ? 'ok' : 'warn');
@@ -1020,6 +1094,8 @@
     points = []; save(STORE_POINTS, points); renderPoints();
   });
   $('ptBody').addEventListener('click', function (e) {
+    var ed = e.target.getAttribute('data-edit');
+    if (ed !== null) { editPointCode(+ed); return; }
     var i = e.target.getAttribute('data-del'); if (i === null) return;
     var pt = points[i], jw = jobWritable();
     if ((pt.leve || '') !== $('mLeve').value.trim() || !jw.ok) { alert('Le point ' + pt.nom + ' appartient au travail ' + (pt.leve || '(sans nom)') + ', en consultation : il ne peut pas être supprimé.'); return; }
@@ -1030,6 +1106,7 @@
   $('nGga').addEventListener('change', function () { if (Native && Native.ntripGgaEnabled) Native.ntripGgaEnabled(this.checked); });
   $('bScreen').addEventListener('change', applyScreen);
   $('codeQ').addEventListener('input', renderCodeList);
+  $('codeQ').addEventListener('change', function () { applyTypedCode(); });   // sortie du champ : code exact appliqué
   $('codeQ').addEventListener('keydown', function (e) { if (e.key === 'Enter') { var r = Codes.search(this.value, 1); if (r.length) pickCode(r[0].code); } });
   $('mStr').addEventListener('input', buildDesc);
   $('mCtl').addEventListener('change', buildDesc);
@@ -1233,7 +1310,8 @@
       var prefix = Codes.pointPrefix(new Date(), ss, yr0 ? $('jA').value : null);
       return Codes.nextPointNumber(prefix, points.map(function (p) { return p.nom; }), Codes.pointRange('2'));
     },
-    setPointName: function (n) { $('mNom').value = n; persistFields(); }
+    setPointName: function (n) { $('mNom').value = n; persistFields(); },
+    refreshAutoName: function () { refreshAutoName(); }
   };
 
   $('modeInfo').textContent = Native ? 'Application Android — version ' + Native.appVersion() : 'Mode navigateur : simulation seulement (le Bluetooth exige l’application Android).';

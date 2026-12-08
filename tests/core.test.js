@@ -691,4 +691,13 @@ test('calibration de site : modèle Flow (plan + plan incliné), inverse exacte,
   assert.ok(Calib.solve(pairs, { planIncline: false }).z.pE === 0);
 });
 
+test('E.1 : code tapé appliqué seulement sans ambiguïté (numéro exact, abréviation exacte, résultat unique)', () => {
+  assert.strictEqual(Codes.resolveTyped('211'), '211');            // numéro exact, même si 2110… existaient
+  assert.strictEqual(Codes.resolveTyped('poe'), '211');            // abréviation exacte
+  assert.strictEqual(Codes.resolveTyped(' 430 '), '430');
+  assert.strictEqual(Codes.resolveTyped('garde'), null);           // plusieurs résultats : choisir dans la liste
+  assert.strictEqual(Codes.resolveTyped(''), null);
+  assert.strictEqual(Codes.resolveTyped('zzzz'), null);
+});
+
 console.log(`\n${passed} tests réussis`);

@@ -111,6 +111,10 @@ body.codes-mode .pp-only { display: none !important; }
 body.codes-mode #critCard { display: none; }
 body.codes-mode #btnMeasure { display: none; }
 .pkbtn { white-space: nowrap; }
+#ptBody .btn.edit { padding: 2px 8px; min-height: 0; font-size: 14px; margin-left: 4px; }
+#ptBody .corr { font-size: 11px; color: var(--warn); border: 1px solid var(--warn); border-radius: 4px; padding: 0 4px; }
+.stsrc { margin-top: 8px; font-size: 14px; color: var(--muted); }
+.stsrc b { color: var(--ink); }
 .stview { position: relative; height: 38vh; min-height: 220px; margin-top: 10px; border-radius: 8px; overflow: hidden; background: #11181a; }
 .stview canvas { width: 100%; height: 100%; display: block; }
 .stbig { position: absolute; left: 8px; top: 6px; color: #e6eeed; font-size: 15px; line-height: 1.35; text-shadow: 0 1px 2px #000; }
@@ -274,6 +278,20 @@ table.calpairs .big { color: var(--bad); font-weight: 700; }
 .curjob small { display: block; font-family: 'Barlow', sans-serif; font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
 
 .inline > label { flex: 1; }
+.measbar { position: sticky; bottom: 0; z-index: 6; margin: 10px -16px 0; padding: 8px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); box-shadow: 0 -6px 14px rgba(0,0,0,.18); }
+.measbar .mbinfo { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; font-size: 15px; overflow: hidden; white-space: nowrap; }
+.measbar .mbinfo b { font-family: 'Barlow Semi Condensed', sans-serif; font-size: 20px; }
+.measbar .mbinfo code { font-size: 17px; font-weight: 700; color: var(--primary); background: var(--primary-soft); padding: 2px 8px; border-radius: 6px; overflow: hidden; text-overflow: ellipsis; }
+.measbar .measbox { margin: 0 0 8px; }
+.measbar .mbwarn { margin: -2px 0 6px; padding: 6px 10px; border-radius: 8px; font-size: 14px; font-weight: 600; background: var(--primary-soft); color: var(--ink); }
+.measbar .mbwarn.bad { background: rgba(200,60,60,.16); color: var(--bad); }
+body.codes-mode .mbwarn, body.stake-mode .mbwarn { display: none !important; }
+.measbar #btnMeasure { width: 100%; margin: 0; }
+body.codes-mode .measbar, body.stake-mode .measbar { position: static; margin: 0; padding: 0; border: 0; box-shadow: none; background: none; }
+body.codes-mode .mbinfo, body.stake-mode .mbinfo { display: none; }
+.toast { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 80; max-width: 92vw; padding: 10px 16px; border-radius: 10px; background: #1f7a3a; color: #fff; font-weight: 600; font-size: 16px; box-shadow: 0 6px 18px rgba(0,0,0,.35); opacity: 0; pointer-events: none; transition: opacity .2s; }
+.toast.on { opacity: 1; }
+.toast.warn { background: #9a6a00; }
 .measbox { display: none; margin-top: 12px; padding: 12px 14px; border-radius: var(--radius); background: var(--primary-soft); border: 1px solid var(--primary); }
 .measbox.on { display: block; }
 .measbox .top { display: flex; align-items: center; gap: 10px; }
@@ -640,6 +658,8 @@ table.calpairs .big { color: var(--bad); font-weight: 700; }
           <button type="button" class="btn" id="stNext">+ pas</button>
         </div>
       </div>
+      <div class="stsrc" id="stSrc" style="display:none"></div>
+      <div class="msg bad" id="stFar" style="display:none"></div>
       <div class="stview">
         <canvas id="stCanvas"></canvas>
         <div class="stbig" id="stBig"></div>
@@ -648,6 +668,7 @@ table.calpairs .big { color: var(--bad); font-weight: 700; }
       <div class="msg" id="stMsg" style="display:none"></div>
       <div class="row">
         <label style="flex:1">Tolérance (m)<input id="stTol" inputmode="decimal" value="0.020"></label>
+        <label style="flex:1">Distance max. de la cible (km)<input id="stMaxKm" inputmode="decimal" value="2"></label>
         <button class="btn primary big" id="stMeasure" type="button" style="flex:2">Mesurer le point implanté</button>
       </div>
     </div>
@@ -747,16 +768,22 @@ table.calpairs .big { color: var(--bad); font-weight: 700; }
         <label>Précision H max (cm)<input id="cSH" inputmode="decimal" value="2.0"></label>
         <label>Précision V max (cm)<input id="cSV" inputmode="decimal" value="3.0"></label>
         <label class="full check"><input type="checkbox" id="cFix" checked>Exiger RTK fixe</label>
+        <label class="full check"><input type="checkbox" id="cAuto" checked>Enregistrer automatiquement si les critères sont respectés (sinon : Conserver / Reprendre / Rejeter)</label>
       </div>
     </div>
     <div class="msg warn" id="jobWarn" style="display:none;margin-bottom:10px"></div>
-    <button class="btn primary big" id="btnMeasure" disabled>Mesurer</button>
-    <div class="measbox" id="measBox">
-      <div class="top">
-        <span class="txt" id="measTxt">Mesure…</span>
-        <button class="x" id="btnCancel" title="Annuler la mesure" aria-label="Annuler la mesure">✕</button>
+    <!-- B.1 : barre d'action fixe en bas de l'écran Mesure (point, description, Mesurer) -->
+    <div class="measbar" id="measBar">
+      <div class="mbinfo" id="mbInfo"><span class="hint">Point</span> <b id="mbName">—</b> <code id="mbDesc">—</code></div>
+      <div class="mbwarn" id="mbWarn" style="display:none"></div>
+      <div class="measbox" id="measBox">
+        <div class="top">
+          <span class="txt" id="measTxt">Mesure…</span>
+          <button class="x" id="btnCancel" title="Annuler la mesure" aria-label="Annuler la mesure">✕</button>
+        </div>
+        <div class="progress"><div id="prog"></div></div>
       </div>
-      <div class="progress"><div id="prog"></div></div>
+      <button class="btn primary big" id="btnMeasure" disabled>Mesurer</button>
     </div>
     <div class="card result" id="result" style="margin-top:14px; display:none">
       <h2 id="rTitle">Résultat</h2>
@@ -938,7 +965,7 @@ table.calpairs .big { color: var(--bad); font-weight: 700; }
       <label class="check" style="margin-bottom:8px"><input type="checkbox" id="ptAll">Afficher tous les travaux de l’appareil</label>
       <div class="tablewrap">
         <table>
-          <thead><tr><th>Point</th><th>Code</th><th>Est</th><th>Nord</th><th>Altitude</th><th>Préc. H</th><th>Préc. V</th><th id="ptJobTh" style="display:none">Travail</th><th></th></tr></thead>
+          <thead><tr><th>Point</th><th>Code</th><th>Description</th><th>Est</th><th>Nord</th><th>Altitude</th><th>Préc. H</th><th>Préc. V</th><th id="ptJobTh" style="display:none">Travail</th><th></th></tr></thead>
           <tbody id="ptBody"></tbody>
         </table>
       </div>
@@ -950,8 +977,13 @@ table.calpairs .big { color: var(--bad); font-weight: 700; }
         <button class="btn danger" id="btnClear">Tout effacer</button>
       </div>
       <div class="msg" id="ptMsg" style="display:none"></div>
-      <p class="hint">Le CSV contient les coordonnées planes et l'altitude du travail, ainsi que la latitude, la longitude et la hauteur ellipsoïdale dans le système des corrections reçues (SmartNet : NAD83(SCRS)).</p>
-      <p class="hint">« Exporter pour Flow 360 » produit le « CSV personnalisé » d'Emlid Flow 360 (42 colonnes) : le code (Pcode) va dans Description, les points mesurés sont « Global », les points inscrits, calculés ou importés sont « Local ». Le fichier est en UTF-8 sans BOM.</p>
+      <label class="full" style="margin-top:10px">Boîte de dépôt (dans OneDrive)<input id="depotPath" autocomplete="off" spellcheck="false"></label>
+      <p class="hint">« Déposer au bureau » envoie ensemble le levé brut (.txt) et le corrigé (_MODIF.txt) à OneDrive : choisir cette boîte, puis le dossier du levé.</p>
+      <details><summary>Détails des fichiers</summary>
+        <p class="hint">Levé : P,N,E,Z,D sans en-tête, points triés par numéro ; _MODIF = levé corrigé (identique au brut s'il n'y a eu aucune correction).</p>
+        <p class="hint">CSV : coordonnées planes et altitude du travail, latitude, longitude et hauteur ellipsoïdale dans le système des corrections reçues (SmartNet : NAD83(SCRS)).</p>
+        <p class="hint">Flow 360 : « CSV personnalisé » d'Emlid Flow 360 (42 colonnes, UTF-8 sans BOM) ; le code (Pcode) va dans Description, les points mesurés sont « Global », les autres « Local ».</p>
+      </details>
     </div>
   </section>
   <div class="mode" id="modeInfo"></div>
@@ -974,6 +1006,7 @@ table.calpairs .big { color: var(--bad); font-weight: 700; }
   </div>
   <div class="mapsheet" id="mapSheet" hidden></div>
 </div>
+<div class="toast" id="toast" role="status"></div>
 <script src="js/nmea.js"></script>
 <script src="js/drivers.js"></script>
 <script src="js/survey.js"></script>

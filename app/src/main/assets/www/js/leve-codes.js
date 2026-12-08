@@ -707,8 +707,10 @@
 
   // ---------- Export : brut + _MODIF (P,N,E,Z,D, sans en-tête) ----------
   function fmt(v) { return v === null || v === undefined || isNaN(v) ? '' : (+v).toFixed(3); }
+  /* F.6 : points triés par numéro (001, 002… puis 800… de l'implantation). */
+  function byNumber(a, b) { return String(a.nom).localeCompare(String(b.nom), 'fr', { numeric: true }); }
   function exportRows(useOrig, opts) {
-    return Ctx.jobPoints().filter(function (p) {
+    return Ctx.jobPoints().slice().sort(byNumber).filter(function (p) {
       if (p.est === null || p.est === undefined) return false;
       if (!useOrig && p.del) return false;
       if ((p.type === 'importe' || p.type === 'inscrit') && !opts.refs) return false;
@@ -718,9 +720,10 @@
       return [p.nom, fmt(o.nord), fmt(o.est), fmt(o.alt), String(o.code || '').trim()].join(',');
     });
   }
-  function exportLeve() {
+  /* Prépare le levé : brut + _MODIF (toujours les deux, F.6), après les vérifications. null si annulé. */
+  function prepareLeve() {
     var job = Ctx.leve(), pts = Ctx.jobPoints();
-    if (!job || !pts.length) { alert('Aucun point dans le travail en cours.'); return; }
+    if (!job || !pts.length) { alert('Aucun point dans le travail en cours.'); return null; }
     var bad = pts.filter(function (p) { return !/^\d{9}$|^\d{10}$/.test(p.nom) && p.type !== 'importe'; });
     var v = Codes.validateLeve(job);
     var warn = [];
@@ -730,29 +733,59 @@
     if (errs) warn.push(errs + ' anomalie(s) de codes non corrigée(s).');
     var refs = pts.some(function (p) { return p.type === 'importe' || p.type === 'inscrit'; }) &&
       confirm('Inclure les points importés ou inscrits (références d’autres travaux) ?\nOK = oui, Annuler = mesurés et calculés seulement.');
-    if (warn.length && !confirm(warn.join('\n') + '\n\nExporter quand même ?')) return;
-    var brut = exportRows(true, { refs: refs }).join('\r\n') + '\r\n', modif = exportRows(false, { refs: refs }).join('\r\n') + '\r\n';
-    var modified = pts.some(function (p) { return p.orig || p.del; });
+    if (warn.length && !confirm(warn.join('\n') + '\n\nExporter quand même ?')) return null;
     var base = job.replace(/[^\w#-]+/g, '_');
-    Ctx.saveText(base + '.txt', 'text/plain', brut);
-    if (!modified) { exportMsg('Fichier ' + base + '.txt exporté (aucune correction : pas de _MODIF).'); return; }
-    if (Ctx.isNative) {
-      // Android : un fichier à la fois ; le _MODIF suit l'enregistrement du brut
-      var once = function (e) { document.removeEventListener('cg:file', once); if (e.detail && e.detail.ok) Ctx.saveText(base + '_MODIF.txt', 'text/plain', modif); };
-      document.addEventListener('cg:file', once);
-    } else Ctx.saveText(base + '_MODIF.txt', 'text/plain', modif);
-    exportMsg('Fichiers ' + base + '.txt (brut) et ' + base + '_MODIF.txt (corrigé) exportés.');
+    return { job: job, base: base, n: pts.length, files: [
+      { name: base + '.txt', content: exportRows(true, { refs: refs }).join('\r\n') + '\r\n' },
+      { name: base + '_MODIF.txt', content: exportRows(false, { refs: refs }).join('\r\n') + '\r\n' }] };
   }
+  /* Enregistrer sur l'appareil (sélecteur Android) : un fichier à la fois, le _MODIF suit le brut. */
+  function exportLeve() {
+    var L = prepareLeve(); if (!L) return;
+    Ctx.saveText(L.files[0].name, 'text/plain', L.files[0].content);
+    if (Ctx.isNative) {
+      var once = function (e) { document.removeEventListener('cg:file', once); if (e.detail && e.detail.ok) Ctx.saveText(L.files[1].name, 'text/plain', L.files[1].content); };
+      document.addEventListener('cg:file', once);
+    } else Ctx.saveText(L.files[1].name, 'text/plain', L.files[1].content);
+    exportMsg('Fichiers ' + L.files[0].name + ' (brut) et ' + L.files[1].name + ' (corrigé) enregistrés sur l\u2019appareil.');
+  }
+  /* F.1 / F.3 / F.5 : « Déposer au bureau » — les 2 fichiers ensemble par le partage Android, directement à OneDrive
+   * (le Disque Google n'est pas proposé). Sans application Android (navigateur) : téléchargement des 2 fichiers. */
+  function depotPath() { return (S.depotPath || DEFAULT_DEPOT).trim(); }
+  var DEFAULT_DEPOT = 'Projet Arpent-Nord › General › 01_CONTRATS › 99_EN RODAGE › 01_TRAITEMENT';
+  function deposer() {
+    var L = prepareLeve(); if (!L) return;
+    var meta = Ctx.jobMeta(L.job), ctr = meta && meta.contrat ? meta.contrat.numero : '';
+    st.depot = { job: L.job, n: L.files.length, ctr: ctr };
+    if (Ctx.isNative && window.GnssNative && GnssNative.shareFiles) { GnssNative.shareFiles(JSON.stringify({ job: L.base, files: L.files })); return; }
+    L.files.forEach(function (f) { Ctx.saveText(f.name, 'text/plain', f.content); });
+    exportMsg('Levé ' + L.job + ' : ' + L.files.length + ' fichiers téléchargés (mode navigateur). Les déposer dans ' + depotPath() + ' › ' + L.base + '.');
+  }
+  document.addEventListener('cg:share', function (e) {
+    var ev = e.detail || {}, d = st.depot || { job: ev.job, n: 2, ctr: '' }, m = $('ptMsg'); if (!m) return;
+    m.style.display = 'block';
+    if (ev.state === 'started') {
+      m.className = 'msg'; m.textContent = (ev.onedrive ? 'OneDrive : ' : 'Partage : ') + 'choisir la boîte ' + depotPath() + ', créer ou ouvrir le dossier ' + d.job + ', puis Téléverser.';
+    } else if (ev.state === 'back') {
+      m.className = 'msg ok';
+      m.textContent = 'Levé ' + d.job + ' déposé' + (d.ctr ? ' pour ' + d.ctr : '') + ' : ' + d.n + ' fichiers (brut + _MODIF) envoyés vers ' + depotPath() + ' › ' + d.job + '. Vérifier l\u2019arrivée dans Gestion des levés.';
+    } else { m.className = 'msg warn'; m.textContent = 'Dépôt impossible : ' + (ev.msg || 'erreur inconnue') + '. Utiliser « Enregistrer sur l\u2019appareil ».'; }
+  });
   function exportMsg(t) { var m = $('ptMsg'); if (m) { m.style.display = 'block'; m.className = 'msg ok'; m.textContent = t; } }
   // bouton dans l'onglet Points
   (function () {
     var ex = $('btnExport'); if (!ex) return;
-    var b = document.createElement('button'); b.className = 'btn primary'; b.id = 'btnExportLeve'; b.type = 'button';
-    b.textContent = 'Exporter le levé (.txt brut + _MODIF)'; ex.parentNode.insertBefore(b, ex);
+    var d = document.createElement('button'); d.className = 'btn primary'; d.id = 'btnDepot'; d.type = 'button';
+    d.textContent = 'Déposer au bureau (OneDrive)'; ex.parentNode.insertBefore(d, ex);
+    d.addEventListener('click', deposer);
+    var b = document.createElement('button'); b.className = 'btn'; b.id = 'btnExportLeve'; b.type = 'button';
+    b.textContent = 'Enregistrer le levé sur l\u2019appareil'; ex.parentNode.insertBefore(b, ex);
     ex.classList.remove('primary');
     b.addEventListener('click', exportLeve);
+    var dp = $('depotPath');
+    if (dp) { dp.value = depotPath(); dp.addEventListener('change', function () { S.depotPath = this.value.trim() || DEFAULT_DEPOT; this.value = S.depotPath; Ctx.save(); }); }
   })();
 
-  window.LeveCodes = { active: function () { return st.on; }, cands: cands, activate: activate, lineAt: lineAt, refresh: refresh, exportLeve: exportLeve, _st: st };
+  window.LeveCodes = { active: function () { return st.on; }, cands: cands, activate: activate, lineAt: lineAt, refresh: refresh, exportLeve: exportLeve, deposer: deposer, prepareLeve: prepareLeve, _st: st };
   setMode(!!S.lcMode);
 })();

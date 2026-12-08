@@ -58,10 +58,27 @@
   function f3(v) { return v === null || v === undefined || isNaN(v) ? '—' : (+v).toFixed(3); }
   function num(id) { var v = parseFloat(String($(id).value).replace(',', '.')); return isNaN(v) ? NaN : v; }
   function msg(t, cls) { var m = $('stMsg'); m.style.display = t ? '' : 'none'; m.className = 'msg' + (cls ? ' ' + cls : ''); m.textContent = t || ''; }
-  ['stP', 'stA', 'stB', 'stCh', 'stOff', 'stStep', 'stTol'].forEach(function (id) {
+  ['stP', 'stA', 'stB', 'stCh', 'stOff', 'stStep', 'stTol', 'stMaxKm'].forEach(function (id) {
     if (S[id] !== undefined) $(id).value = S[id];
-    $(id).addEventListener('change', function () { S[id] = this.value; Ctx.save(); resolve(); });
+    $(id).addEventListener('change', function () {
+      S[id] = this.value;
+      if (id === 'stP' || id === 'stA' || id === 'stB') S.stJob = Ctx.leve();   // la cible appartient au travail courant
+      Ctx.save(); resolve();
+    });
   });
+  /* C.1 : une cible choisie dans un autre travail (ou dans une version précédente) est vidée à l'ouverture
+   * ou au changement de travail — plus de guidage vers un point d'un autre contrat. */
+  function clearIfOtherJob() {
+    var j = Ctx.leve();
+    if (S.stJob === j) return;
+    var had = ['stP', 'stA', 'stB'].some(function (id) { return String($(id).value || '').trim(); });
+    S.stJob = j;
+    ['stP', 'stA', 'stB', 'stCh', 'stOff'].forEach(function (id) { $(id).value = ''; S[id] = ''; });
+    st.track = []; Ctx.save(); resolve();
+    if (had) msg('Nouveau travail : la cible d\u2019implantation du travail précédent a été retirée.', '');
+    S.stMode = false; Ctx.save();                              // retour en levé point par point (numéros 001–799)
+    if (st.on) setOn(false); else if (Ctx.refreshAutoName) Ctx.refreshAutoName();
+  }
 
   // mode Implantation dans la barre de l'onglet Mesure
   function setOn(on) {
@@ -69,7 +86,10 @@
     $('stCard').hidden = !on; document.body.classList.toggle('stake-mode', on);
     $('mmStake').classList.toggle('on', on);
     if (on) { $('mmPoint').classList.remove('on'); $('mmCodes').classList.remove('on'); resolve(); setName(); }
-    else if (!(root.LeveCodes && LeveCodes.active())) $('mmPoint').classList.add('on');
+    else {
+      if (!(root.LeveCodes && LeveCodes.active())) $('mmPoint').classList.add('on');
+      if (Ctx.refreshAutoName) Ctx.refreshAutoName();   // E.2 : 800–999 seulement pour l'implantation
+    }
   }
   $('mmStake').addEventListener('click', function () { if (root.LeveCodes && LeveCodes.active()) $('mmPoint').click(); setOn(true); });
   $('mmPoint').addEventListener('click', function () { if (st.on) setOn(false); });
@@ -100,21 +120,29 @@
   $('stNext').addEventListener('click', function () { step(1); });
 
   /* Lit la cible : un point, ou la ligne A→B (et son point de chaînage / déport s'il est demandé). */
+  /* C.2 : seulement les points du travail courant et des références liées (utilisables) à ce travail. */
   function pt(name) {
     var h = root.CogoUi.findPoint(name); if (!h) return null;
-    return { e: h.e, n: h.n, z: h.z === undefined ? null : h.z, name: h.name, code: (h.src && h.src.code) || '', src: h.linked ? h.src.refLabel : 'Travail ' + Ctx.leve() };
+    if (h.linked && root.Refs) {
+      var ok = Refs.linked(Ctx.leve(), 2).some(function (s) { return s.id === h.src.ref; });
+      if (!ok) return { err: 'Point ' + name + ' : « ' + (h.src.refLabel || 'source') + ' » n\u2019est pas lié au travail ' + Ctx.leve() + ' (Références liées, état utilisable) — choisir un point du travail courant.' };
+    }
+    return { e: h.e, n: h.n, z: h.z === undefined ? null : h.z, name: h.name, code: (h.src && h.src.code) || '',
+      src: h.linked ? h.src.refLabel + ' (lié au travail ' + Ctx.leve() + ')' : 'Travail ' + Ctx.leve() };
   }
   function resolve() {
     st.target = null; st.line = null; msg('');
     if (st.type === 'point') {
       var v = $('stP').value.trim(); if (!v) { render(); return; }
       var p = pt(v); if (!p) { msg('Point ' + v + ' introuvable dans le travail ni dans ses références liées (bouton Points).', 'warn'); render(); return; }
+      if (p.err) { msg(p.err, 'warn'); render(); return; }
       st.target = p;
       if (!Ctx.desc() && p.code) Ctx.setDesc(p.code);
     } else {
       var a = $('stA').value.trim(), b = $('stB').value.trim(); if (!a || !b) { render(); return; }
       var A = pt(a), B = pt(b);
       if (!A || !B) { msg('Point ' + (!A ? a : b) + ' introuvable (bouton Points).', 'warn'); render(); return; }
+      if (A.err || B.err) { msg(A.err || B.err, 'warn'); render(); return; }
       if (!calc.onLine(A, B, A)) { msg('A et B sont confondus.', 'warn'); render(); return; }
       st.line = { a: A, b: B };
       var ch = num('stCh'), off = num('stOff');
@@ -163,7 +191,17 @@
     if (me) grid.push(cell('Solution', esc(me.qLabel || '') + (me.sh !== null ? ' · ' + (me.sh * 100).toFixed(1) + ' cm' : ''), false));
     $('stGrid').innerHTML = grid.join('');
     $('stBig').innerHTML = big; $('stBig').classList.toggle('on', !!(info && info.d <= tol));
-    var bm = $('btnMeasure'); $('stMeasure').disabled = bm.disabled || !(st.target || st.line); $('stMeasure').textContent = bm.textContent === 'Mesurer' ? 'Mesurer le point implanté' : bm.textContent;
+    // C.4 : la cible, sa source et son travail ; C.3 : garde-fou de distance (récepteur, sinon position de la tablette)
+    var tg = st.target || (st.line ? st.line.a : null), srcEl = $('stSrc');
+    srcEl.style.display = tg ? '' : 'none';
+    if (tg) srcEl.innerHTML = 'Cible <b>' + esc(st.target ? st.target.name : 'ligne ' + st.line.a.name + '→' + st.line.b.name) + '</b> · ' + esc(tg.src || '');
+    var where = me || (Ctx.deviceHere ? Ctx.deviceHere() : null), far = null, maxKm = num('stMaxKm');
+    if (isNaN(maxKm) || maxKm <= 0) maxKm = 2;
+    if (tg && where) { var dk = Math.hypot(where.e - tg.e, where.n - tg.n) / 1000; if (dk > maxKm) far = dk; }
+    var fw = $('stFar'); fw.style.display = far === null ? 'none' : '';
+    if (far !== null) fw.textContent = 'Cible éloignée (' + (far >= 10 ? Math.round(far) : far.toFixed(1)) + ' km > ' + maxKm + ' km) — vérifier le travail / le fichier d\u2019implantation.';
+    var bm = $('btnMeasure'); $('stMeasure').disabled = bm.disabled || !(st.target || st.line) || far !== null;
+    $('stMeasure').textContent = far !== null ? 'Cible éloignée : vérifier' : bm.textContent === 'Mesurer' ? 'Mesurer le point implanté' : bm.textContent;
     draw(sz, me, head, li);
   }
   /* Cible au centre, nord en haut ; l'échelle suit la distance (plus on approche, plus on zoome). */
@@ -236,5 +274,7 @@
     list: list
   };
   setType(st.type);
+  clearIfOtherJob();
+  document.addEventListener('cg:job', clearIfOtherJob);
   if (S.stMode) setOn(true);
 })(typeof window !== 'undefined' ? window : this);

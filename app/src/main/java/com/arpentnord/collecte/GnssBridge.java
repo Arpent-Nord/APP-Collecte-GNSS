@@ -170,6 +170,27 @@ public class GnssBridge implements GnssService.Sink {
         activity.runOnUiThread(() -> activity.saveFile(name, mime, content));
     }
 
+    /** « Déposer au bureau » : {"job":"…","files":[{"name":"….txt","content":"…"}, …]} envoyés ensemble par le partage Android. */
+    @JavascriptInterface
+    public void shareFiles(String json) {
+        try {
+            JSONObject o = new JSONObject(json);
+            JSONArray fs = o.getJSONArray("files");
+            String[] names = new String[fs.length()], contents = new String[fs.length()];
+            for (int k = 0; k < fs.length(); k++) { names[k] = fs.getJSONObject(k).getString("name"); contents[k] = fs.getJSONObject(k).getString("content"); }
+            final String job = o.optString("job", "leve");
+            activity.runOnUiThread(() -> activity.shareFiles(job, names, contents));
+        } catch (JSONException e) {
+            onShareDone("", false, "données invalides");
+        }
+    }
+
+    /** Vrai si l'application OneDrive est installée (destination directe du dépôt). */
+    @JavascriptInterface
+    public boolean hasOneDrive() {
+        try { activity.getPackageManager().getPackageInfo("com.microsoft.skydrive", 0); return true; } catch (Exception e) { return false; }
+    }
+
     @JavascriptInterface
     public void openUrl(String url) {
         activity.runOnUiThread(() -> {
@@ -282,6 +303,18 @@ public class GnssBridge implements GnssService.Sink {
             ev.put("z", z);
         } catch (JSONException ignored) {
         }
+        emit(ev);
+    }
+
+    public void onShareStarted(String job, int n, boolean oneDrive) {
+        JSONObject ev = new JSONObject();
+        try { ev.put("t", "share"); ev.put("state", "started"); ev.put("job", job); ev.put("n", n); ev.put("onedrive", oneDrive); } catch (JSONException ignored) { }
+        emit(ev);
+    }
+
+    public void onShareDone(String job, boolean ok, String msg) {
+        JSONObject ev = new JSONObject();
+        try { ev.put("t", "share"); ev.put("state", ok ? "back" : "error"); ev.put("job", job); ev.put("msg", msg == null ? "" : msg); } catch (JSONException ignored) { }
         emit(ev);
     }
 

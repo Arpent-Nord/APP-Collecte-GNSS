@@ -20,7 +20,11 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.nio.charset.StandardCharsets;
 
 /** Écran unique : l'interface web (assets/www) dans une WebView, reliée au module natif. */
@@ -31,6 +35,10 @@ public class MainActivity extends Activity {
     private static final int REQ_NOTIF = 3;
     private static final int REQ_OPEN = 4;
     private static final int REQ_LOC = 5;
+    private static final int REQ_SHARE = 6;
+    private static final String ONEDRIVE = "com.microsoft.skydrive";
+    private String pendingShareJob;
+    private int pendingShareCount;
 
     private WebView web;
     private GnssBridge bridge;
@@ -234,6 +242,12 @@ public class MainActivity extends Activity {
             if (cb != null) cb.onReceiveValue(res);
             return;
         }
+        if (requestCode == REQ_SHARE) {
+            // OneDrive ne renvoie pas toujours de résultat : on signale le retour, l'interface demande de vérifier l'arrivée.
+            bridge.onShareDone(pendingShareJob == null ? "" : pendingShareJob, true, String.valueOf(pendingShareCount));
+            pendingShareJob = null;
+            return;
+        }
         if (requestCode != REQ_SAVE) return;
         String content = pendingContent;
         pendingContent = null;
@@ -250,6 +264,58 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             bridge.onFileSaved(false, e.getMessage());
         }
+    }
+
+    // ------------------------------------------------------------------ Déposer au bureau (partage vers OneDrive)
+
+    /**
+     * Prépare les fichiers d'un levé dans le cache (cache/depot/<levé>/) et les envoie ensemble par le partage Android,
+     * directement à OneDrive s'il est installé ; sinon, sélecteur de partage sans le Disque Google (hors de l'entreprise).
+     */
+    public void shareFiles(String job, String[] names, String[] contents) {
+        try {
+            File dir = new File(DepotProvider.root(this), job.replaceAll("[^A-Za-z0-9#_-]", "_"));
+            File[] old = dir.listFiles();
+            if (old != null) for (File f : old) //noinspection ResultOfMethodCallIgnored
+                f.delete();
+            if (!dir.isDirectory() && !dir.mkdirs()) throw new IllegalStateException("dossier temporaire impossible");
+            ArrayList<Uri> uris = new ArrayList<>();
+            for (int k = 0; k < names.length; k++) {
+                File f = new File(dir, names[k].replaceAll("[^A-Za-z0-9#._-]", "_"));
+                try (FileOutputStream os = new FileOutputStream(f)) { os.write(contents[k].getBytes(StandardCharsets.UTF_8)); }
+                uris.add(DepotProvider.uriFor(dir.getName(), f.getName()));
+            }
+            Intent send = new Intent(Intent.ACTION_SEND_MULTIPLE);
+            send.setType("text/plain");
+            send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+            android.content.ClipData clip = android.content.ClipData.newUri(getContentResolver(), names[0], uris.get(0));
+            for (int k = 1; k < uris.size(); k++) clip.addItem(new android.content.ClipData.Item(uris.get(k)));
+            send.setClipData(clip);
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.putExtra(Intent.EXTRA_SUBJECT, job);
+            pendingShareJob = job;
+            pendingShareCount = names.length;
+            boolean oneDrive = isInstalled(ONEDRIVE);
+            Intent go;
+            if (oneDrive) {
+                go = new Intent(send).setPackage(ONEDRIVE);
+            } else {
+                go = Intent.createChooser(send, "Déposer le levé " + job);
+                List<android.content.ComponentName> excl = new ArrayList<>();
+                for (android.content.pm.ResolveInfo r : getPackageManager().queryIntentActivities(send, 0))
+                    if (r.activityInfo != null && r.activityInfo.packageName.startsWith("com.google.android.apps.docs"))
+                        excl.add(new android.content.ComponentName(r.activityInfo.packageName, r.activityInfo.name));
+                if (!excl.isEmpty()) go.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, excl.toArray(new android.content.ComponentName[0]));
+            }
+            startActivityForResult(go, REQ_SHARE);
+            bridge.onShareStarted(job, names.length, oneDrive);
+        } catch (Exception e) {
+            bridge.onShareDone(job, false, e.getMessage() == null ? "" : e.getMessage());
+        }
+    }
+
+    private boolean isInstalled(String pkg) {
+        try { getPackageManager().getPackageInfo(pkg, 0); return true; } catch (Exception e) { return false; }
     }
 
     // ------------------------------------------------------------------ Cycle de vie

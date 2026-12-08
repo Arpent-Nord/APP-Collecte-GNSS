@@ -38,6 +38,16 @@
     return limit ? list.slice(0, limit) : list;
   }
   function byCode(code) { return byCodeIdx[String(code)] || null; }
+  /* E.1 : ce que l'arpenteur a tapé dans la recherche désigne-t-il un seul code sans ambiguïté ?
+   * numéro exact (211), abréviation exacte unique (POE), ou un seul résultat de recherche. Sinon null. */
+  function resolveTyped(q) {
+    var raw = String(q || '').trim(); if (!raw) return null;
+    if (byCode(raw)) return byCode(raw).code;
+    var up = norm(raw), ap = state.codes.filter(function (c) { return c.aph && norm(c.aph) === up; });
+    if (ap.length === 1) return ap[0].code;
+    var all = search(raw);
+    return all.length === 1 ? all[0].code : null;
+  }
 
   /* Codes de contrôle (string Leica CS20) et commandes de calcul. */
   var CONTROLS = [
@@ -285,7 +295,7 @@
   }
 
   var api = {
-    search: search, byCode: byCode, CONTROLS: CONTROLS, commands: commands, parseDesc: parseDesc, compose: compose,
+    search: search, byCode: byCode, resolveTyped: resolveTyped, CONTROLS: CONTROLS, commands: commands, parseDesc: parseDesc, compose: compose,
     yymmdd: yymmdd, dayOfYear: dayOfYear, leveName: leveName, validateLeve: validateLeve,
     pointPrefix: pointPrefix, nextPointNumber: nextPointNumber, pointRange: pointRange, defaultSector: defaultSector,
     loadReference: loadReference, applyReference: applyReference, arpenteur: arpenteur, contratsDe: contratsDe,
