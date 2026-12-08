@@ -254,7 +254,9 @@
       });
       kept.contrats.push({ numero: String(c.numero).toUpperCase(), nom: c.nom || '', secteur: String(c.secteur || defaultSector(c.numero) || '').toUpperCase(),
         statut: c.statut || 'actif', mode: c.mode_secteur === 'wbs' || c.mode === 'wbs' ? 'wbs' : 'contrat', secteurs: secs,
-        nomenclature: keepProfil(c.nomenclature) });
+        nomenclature: keepProfil(c.nomenclature),
+        // G : adresse de la liste de consultation M-005 (écrite par l'Administration ; jamais construite ici)
+        liste_consultation: /^https:\/\/\S/.test(String(c.liste_consultation || '').trim()) ? String(c.liste_consultation).trim() : '' });
     });
     var ISO = /^\d{4}-\d{2}-\d{2}$/;
     (ref.affectations || []).forEach(function (a) {
@@ -273,7 +275,7 @@
       if (a.ss !== ss || a.debut > d || (a.fin && a.fin < d)) return;
       var c = byNum[a.contrat] || { numero: a.contrat, nom: '', secteur: defaultSector(a.contrat) || '', statut: 'actif' };
       if (/ferm|archiv|inactif/i.test(c.statut) || out.some(function (x) { return x.numero === c.numero; })) return;
-      out.push({ numero: c.numero, nom: c.nom, secteur: c.secteur, role: a.role, fin: a.fin, secteurs: secteursDe(c), nomenclature: c.nomenclature || null });
+      out.push({ numero: c.numero, nom: c.nom, secteur: c.secteur, role: a.role, fin: a.fin, secteurs: secteursDe(c), nomenclature: c.nomenclature || null, liste_consultation: c.liste_consultation || '' });
     });
     return out.sort(function (a, b) { return a.numero.localeCompare(b.numero); });
   }
@@ -302,6 +304,8 @@
     clientName: clientName, nomTravail: nomTravail, arpenteursActifs: arpenteursActifs, isoDay: isoDay, clientLeve: function (n) { return clientLeve(String(n || '').trim().toUpperCase()); },
     hasAffectations: function () { return !!(state.affectations && state.affectations.length); },
     contrats: function () { return state.contrats || []; },
+    /* G : adresse de la liste de consultation d'un contrat (« » si pas encore publiée). */
+    listeConsultation: function (numero) { var c = (state.contrats || []).filter(function (x) { return x.numero === String(numero || '').toUpperCase(); })[0]; return c ? c.liste_consultation || '' : ''; },
     nat: function () { return state.nat; }, types: function () { return state.types; },
     arpenteurs: function () { return state.arpenteurs; }, refVersion: function () { return state.refVersion; },
     count: function () { return state.codes.length; }

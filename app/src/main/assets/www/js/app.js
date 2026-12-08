@@ -112,6 +112,8 @@
     $('jobWarn').style.display = jw.ok ? 'none' : ''; if (!jw.ok) $('jobWarn').textContent = jw.why;
     $('btnMeasure').textContent = measuring ? 'Mesure en cours' : 'Mesurer';
     $('mbName').textContent = $('mNom').value.trim() || '—';
+    $('critSum').textContent = numVal('cDur', 5) + ' s · ' + numVal('cMin', 3) + ' époques · H ' + numVal('cSH', 2) + ' / V ' + numVal('cSV', 3) + ' cm' + ($('cFix').checked ? ' · fixe' : '') + ($('cAuto').checked ? ' · auto' : '');
+    $('poleSum').textContent = 'canne ' + numVal('mPole', 0).toFixed(3) + ' m' + (numVal('mApc', 0) ? ' · décalage ' + numVal('mApc', 0).toFixed(3) : '') + ($('mNote').value.trim() ? ' · note' : '');
     var tc = typedCode(), kc = codeBase ? Codes.byCode(codeBase) : null;
     $('mbDesc').textContent = ($('mCode').value.trim() || '—') + (kc && kc.aph ? ' ' + kc.aph : '');
     var mw = $('mbWarn');
@@ -683,6 +685,7 @@
     sel.disabled = !list.length;
     if (sel.value && sel.value !== settings.jContrat) { settings.jContrat = sel.value; save(STORE_SETTINGS, settings); }
     var c = list.filter(function (x) { return x.numero === sel.value; })[0] || null, prof = c && c.nomenclature;
+    renderDocs('btnDocsNew', 'docsNewMsg', c ? c.numero : ''); $('docsNewWrap').style.display = c ? '' : 'none';
     // Sans contrat (pas d'affectation à cette date, ou pas de reference.json) : secteur inscrit, comme avant.
     var libre = !c && (!hasAff || (!!ss && !list.length));
     var secs = c && !prof ? c.secteurs : [];
@@ -729,6 +732,19 @@
     btn.disabled = !r.nom; btn.textContent = existe ? 'Ouvrir le travail existant' : 'Créer le travail';
     pendingJob = r.nom ? { r: r, c: c, date: d } : null;
   }
+  /* G : « Documents du contrat » — ouvre l'adresse contrats[].liste_consultation de reference.json (Excel ou navigateur). */
+  var DOCS_ABSENT = 'Liste de consultation pas encore publiée — demander au responsable des registres.';
+  function renderDocs(btnId, msgId, numero) {
+    var b = $(btnId), m = $(msgId), url = numero ? Codes.listeConsultation(numero) : '';
+    b.style.display = numero ? '' : 'none'; b.disabled = !url; b.setAttribute('data-url', url); b.setAttribute('data-ctr', numero || '');
+    b.textContent = '📄 Documents du contrat' + (numero ? ' ' + numero : '');
+    m.style.display = numero && !url ? '' : 'none'; m.textContent = DOCS_ABSENT;
+  }
+  function openDocs() {
+    var url = this.getAttribute('data-url'); if (!url) return;
+    if (!navigator.onLine) { alert('Pas de réseau : la liste de consultation s\u2019ouvre en ligne (SharePoint). Réessayer avec le réseau cellulaire ou le Wi-Fi.'); return; }
+    if (Native && Native.openUrl) Native.openUrl(url); else window.open(url, '_blank', 'noopener');
+  }
   function createJob() {
     var j = pendingJob; if (!j) return;
     var nom = j.r.nom, existait = !!(jobs[nom] || jobPoints(nom).length);
@@ -765,6 +781,7 @@
     var m = $('refMsg'), v = Codes.refVersion();
     $('btnRefClear').style.display = v !== null ? '' : 'none';
     renderNewJob();
+    if (typeof renderJobBar === 'function' && $('curJob')) renderJobBar();   // G : bouton « Documents du contrat » du travail ouvert
     if (v === null) { m.className = 'msg'; m.textContent = 'Aucun fichier chargé : natures de la copie publique (' + Codes.nat().length + '), ' + Codes.count() + ' codes de points.'; return; }
     m.className = 'msg ok';
     m.textContent = 'reference.json' + (v ? ' du ' + v : '') + ' : ' + Codes.arpenteurs().length + ' code(s) d\u2019arpenteur, ' + Codes.nat().length + ' nature(s)' +
@@ -1103,12 +1120,31 @@
     points.splice(+i, 1); save(STORE_POINTS, points); renderPoints();
   });
   document.querySelectorAll('input').forEach(function (el) { el.addEventListener('change', persistFields); });
+  /* B.2 : touches physiques (RS80, TSC5, clavier) — F1 Mesurer, F2 Conserver, F3 Carte, F4 Implantation, Échap Rejeter. */
+  document.addEventListener('keydown', function (e) {
+    var k = e.key, map = { F1: 1, F2: 1, F3: 1, F4: 1, Escape: 1 };
+    if (!map[k]) return;
+    var res = $('result').style.display !== 'none';
+    if (k === 'Escape' && !res) return;
+    e.preventDefault();
+    if (k === 'F3') { var bm = $('btnMap'); if (bm) bm.click(); return; }
+    if (k === 'F4') { goTabMesure(); var ms = $('mmStake'); if (ms) ms.click(); return; }
+    if (k === 'Escape') { $('btnDrop').click(); return; }
+    if (k === 'F2') { if (res && !$('btnKeep').disabled) $('btnKeep').click(); return; }
+    // F1 : Mesurer (selon le mode : point par point, levé par codes ou implantation)
+    goTabMesure();
+    var target = (window.Stake && Stake.active()) ? $('stMeasure') : (window.LeveCodes && LeveCodes.active()) ? $('lcMeasure') : $('btnMeasure');
+    if (target && !target.disabled) target.click(); else if (res && !$('btnKeep').disabled) $('btnKeep').click();
+  });
+  function goTabMesure() { if (window.Carte && Carte._st.open) Carte.close(); var t = document.querySelector('nav.tabs button[data-tab="mesure"]'); if (t && !t.classList.contains('on') && !t.classList.contains('active')) t.click(); }
   $('nGga').addEventListener('change', function () { if (Native && Native.ntripGgaEnabled) Native.ntripGgaEnabled(this.checked); });
   $('bScreen').addEventListener('change', applyScreen);
   $('codeQ').addEventListener('input', renderCodeList);
   $('codeQ').addEventListener('change', function () { applyTypedCode(); });   // sortie du champ : code exact appliqué
   $('codeQ').addEventListener('keydown', function (e) { if (e.key === 'Enter') { var r = Codes.search(this.value, 1); if (r.length) pickCode(r[0].code); } });
   $('mStr').addEventListener('input', buildDesc);
+  // B.8 : point seul, sans ligne → description = code seul
+  $('btnNoStr').addEventListener('click', function (e) { e.preventDefault(); $('mStr').value = ''; $('mCtl').value = ''; buildDesc(); persistFields(); });
   $('mCtl').addEventListener('change', buildDesc);
   $('mCode').addEventListener('input', onDescEdit);
   $('btnNewStr').addEventListener('click', newString);
@@ -1117,6 +1153,7 @@
     if (n) { $('mNom').value = n; persistFields(); } else if ($('jNum').value === 'an') alertMsg('Inscrire votre code d\u2019arpenteur (SS) dans l\u2019onglet Travail.');
   });
   $('btnCreate').addEventListener('click', createJob);
+  $('btnDocsNew').addEventListener('click', openDocs); $('btnDocsJob').addEventListener('click', openDocs);
   $('jContrat').addEventListener('change', function () { settings.jContrat = this.value; save(STORE_SETTINGS, settings); renderNewJob(); });
   $('nDate').addEventListener('change', renderNewJob);
   ['jCAnt', 'jCSect', 'jCType', 'jCNat'].forEach(function (id) {
@@ -1225,6 +1262,7 @@
       (d ? d.toLocaleDateString('fr-CA') + ' · ' : '') + jobPoints(name).length + ' point(s)' +
       (ssMissing ? ' · <span style="color:var(--bad)">code d’arpenteur manquant : numéros de points non conformes</span>' : '') + '</small>';
     var jm = jobs[name] || {};
+    renderDocs('btnDocsJob', 'docsJobMsg', jm.contrat ? jm.contrat.numero : '');
     $('curJob').innerHTML = !name ? '<small>Aucun travail ouvert : le créer ci-dessous (Créer un travail).</small>' :
       esc(name) + '<small>' + (jw.ok ? 'Ouvert' : 'Consultation') + (jm.contrat ? ' · ' + esc(jm.contrat.numero + (jm.contrat.nom ? ' ' + jm.contrat.nom : '')) : '') +
       (jm.client && jm.client.nda ? ' · archivage NDA-001 : ' + esc(jm.client.nda) : '') + ' · ' + jobPoints(name).length + ' point(s)</small>';

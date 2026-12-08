@@ -113,6 +113,12 @@ body.codes-mode #btnMeasure { display: none; }
 .pkbtn { white-space: nowrap; }
 #ptBody .btn.edit { padding: 2px 8px; min-height: 0; font-size: 14px; margin-left: 4px; }
 #ptBody .corr { font-size: 11px; color: var(--warn); border: 1px solid var(--warn); border-radius: 4px; padding: 0 4px; }
+details.fold > summary { cursor: pointer; padding: 6px 0; font-size: 16px; }
+details.fold > summary .hint { font-size: 13px; margin-left: 6px; }
+#poleDet { margin-top: 10px; }
+.btn.docs { font-weight: 700; }
+.btn.docs:disabled { opacity: .5; }
+.docsmsg { display: block; margin: 4px 0 0; }
 .stsrc { margin-top: 8px; font-size: 14px; color: var(--muted); }
 .stsrc b { color: var(--ink); }
 .stview { position: relative; height: 38vh; min-height: 220px; margin-top: 10px; border-radius: 8px; overflow: hidden; background: #11181a; }
@@ -346,7 +352,8 @@ body.codes-mode .mbinfo, body.stake-mode .mbinfo { display: none; }
         <p class="hint">Format AAMMJJSECT#NATSS (NDA-001) ou format du client du contrat : le nom est vérifié pendant la saisie.</p>
       </div>
       <div class="msg" id="leveMsg" style="display:none"></div>
-      <div class="row"><button class="btn" id="btnEditName" type="button">Modifier le nom</button></div>
+      <div class="row"><button class="btn" id="btnEditName" type="button">Modifier le nom</button><button class="btn docs" id="btnDocsJob" type="button" style="display:none">📄 Documents du contrat</button></div>
+      <p class="hint docsmsg" id="docsJobMsg" style="display:none"></p>
       <label class="full" style="margin-top:12px">Ouvrir un travail de l’appareil
         <select id="jOpen"></select>
       </label>
@@ -358,6 +365,7 @@ body.codes-mode .mbinfo, body.stake-mode .mbinfo { display: none; }
       <div class="stack">
         <label>1 · Code d’arpenteur<select id="jSS"></select></label>
         <label id="jContratWrap" style="display:none">2 · Mon contrat<select id="jContrat"></select></label>
+        <div id="docsNewWrap" style="display:none"><button class="btn docs" id="btnDocsNew" type="button">📄 Documents du contrat</button><span class="hint docsmsg" id="docsNewMsg"></span></div>
         <label>3 · Date<input id="nDate" type="date"></label>
         <label id="jCAntWrap" style="display:none">4 · Antenne<select id="jCAnt"></select></label>
         <label id="jCSectWrap" style="display:none">4 · Secteur de l’antenne<select id="jCSect"></select></label>
@@ -745,6 +753,7 @@ body.codes-mode .mbinfo, body.stake-mode .mbinfo { display: none; }
           <div class="inline" style="margin-top:4px">
             <input id="mStr" inputmode="numeric" autocomplete="off" style="margin-top:0">
             <button class="btn" id="btnNewStr" title="Nouvelle ligne : numéro suivant et début de ligne (.1)">Nouvelle</button>
+            <button class="btn" id="btnNoStr" title="Point seul, sans ligne : la description est le code seul (ex. 430)">Sans ligne</button>
           </div>
         </label>
         <label class="pp-only">Contrôle<select id="mCtl"></select></label>
@@ -754,14 +763,18 @@ body.codes-mode .mbinfo, body.stake-mode .mbinfo { display: none; }
           <p class="hint">Touchez une commande pour l’ajouter à la description (ex. 526 1_2P). À inscrire sur chacun des points concernés, dans l’ordre du levé.</p>
         </details>
         <p class="hint full pp-only" id="codeHint" style="margin:0"></p>
-        <label>Hauteur de canne (m)<input id="mPole" inputmode="decimal" value="2.000"></label>
-        <label>Décalage vertical récepteur (m)<input id="mApc" inputmode="decimal" value="0.000"></label>
-        <label class="full">Note<input id="mNote" autocomplete="off"></label>
       </div>
-      <p class="hint">Décalage vertical : distance verticale entre le dessus de la canne (base du récepteur) et le point de référence de la position transmise. Emlid Reach RX : 0,145 m. Retenu pour chaque modèle de récepteur.</p>
+      <details class="fold" id="poleDet"><summary>Canne, décalage et note <span class="hint" id="poleSum"></span></summary>
+        <div class="grid">
+          <label>Hauteur de canne (m)<input id="mPole" inputmode="decimal" value="2.000"></label>
+          <label>Décalage vertical récepteur (m)<input id="mApc" inputmode="decimal" value="0.000"></label>
+          <label class="full">Note<input id="mNote" autocomplete="off"></label>
+        </div>
+        <p class="hint">Décalage vertical : distance verticale entre le dessus de la canne (base du récepteur) et le point de référence de la position transmise. Emlid Reach RX : 0,145 m. Retenu pour chaque modèle de récepteur.</p>
+      </details>
     </div>
     <div class="card" id="critCard">
-      <h2>Critères</h2>
+      <details class="fold" id="critDet"><summary><b>Critères</b> <span class="hint" id="critSum"></span></summary>
       <div class="grid">
         <label>Durée (s)<input id="cDur" inputmode="numeric" value="5"></label>
         <label>Époques min.<input id="cMin" inputmode="numeric" value="3"></label>
@@ -770,6 +783,8 @@ body.codes-mode .mbinfo, body.stake-mode .mbinfo { display: none; }
         <label class="full check"><input type="checkbox" id="cFix" checked>Exiger RTK fixe</label>
         <label class="full check"><input type="checkbox" id="cAuto" checked>Enregistrer automatiquement si les critères sont respectés (sinon : Conserver / Reprendre / Rejeter)</label>
       </div>
+      <p class="hint">Touches (TSC5, RS80, clavier) : F1 Mesurer · F2 Conserver · F3 Carte · F4 Implantation · Échap Rejeter.</p>
+      </details>
     </div>
     <div class="msg warn" id="jobWarn" style="display:none;margin-bottom:10px"></div>
     <!-- B.1 : barre d'action fixe en bas de l'écran Mesure (point, description, Mesurer) -->
