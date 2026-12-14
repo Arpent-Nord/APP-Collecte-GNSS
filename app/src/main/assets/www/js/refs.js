@@ -144,7 +144,9 @@
         ref: { source: t.refLabel, alias: t.refAlias, nom: t.nom, code: t.code, codeDesc: t.codeDesc, est: t.est, nord: t.nord, alt: t.alt },
         mes: { est: r.est, nord: r.nord, alt: r.alt, sigmaH: r.sigmaH, sigmaV: r.sigmaV, n: r.n, qualite: r.quality, ok: r.ok, debut: r.start, fin: r.end,
           recepteur: '', pole: r.pole, keptAs: keep ? Ctx.pointName() : null },
-        dE: dE, dN: dN, dH: Math.hypot(dE, dN), dZ: dZ
+        dE: dE, dN: dN, dH: Math.hypot(dE, dN), dZ: dZ,
+        solution: (r.qualityLabel || '') + (r.forced ? ' (forcé)' : ''), verdict: r.stk ? (r.stk.ok ? 'Conforme' : 'Hors tolérance') : '',
+        tolH: r.stk ? r.stk.tolH : null, tolV: r.stk ? r.stk.tolV : null
       };
       var m = Ctx.jobMeta(job); m.controles = m.controles || []; m.controles.push(c);
       m.journal = m.journal || []; m.journal.push({ t: new Date().toLocaleString('fr-CA'), why: 'Contrôle sur ' + t.q + ' : ΔH ' + c.dH.toFixed(3) + ' m' + (dZ === null ? '' : ', ΔZ ' + dZ.toFixed(3) + ' m') });
@@ -159,10 +161,10 @@
   function controlsCsv(job) {
     var f = function (v) { return v === null || v === undefined || isNaN(v) ? '' : (+v).toFixed(3); };
     var q = function (v) { v = String(v === null || v === undefined ? '' : v); return /[",;\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-    var rows = [['Date', 'Travail', 'Source', 'Point_reference', 'Description', 'E_ref', 'N_ref', 'Z_ref', 'E_mes', 'N_mes', 'Z_mes', 'dE', 'dN', 'dH', 'dZ', 'Sigma_H', 'Sigma_V', 'Epoques', 'Point_garde'].join(',')];
+    var rows = [['Date', 'Travail', 'Source', 'Point_reference', 'Description', 'E_ref', 'N_ref', 'Z_ref', 'E_mes', 'N_mes', 'Z_mes', 'dE', 'dN', 'dH', 'dZ', 'Sigma_H', 'Sigma_V', 'Epoques', 'Point_garde', 'Tol_H', 'Tol_V', 'Verdict', 'Solution'].join(',')];
     control.list(job).forEach(function (c) {
       rows.push([c.t, c.job, c.ref.source, c.ref.nom, (c.ref.code + (c.ref.codeDesc ? ' ' + c.ref.codeDesc : '')).trim(), f(c.ref.est), f(c.ref.nord), f(c.ref.alt),
-        f(c.mes.est), f(c.mes.nord), f(c.mes.alt), f(c.dE), f(c.dN), f(c.dH), f(c.dZ), f(c.mes.sigmaH), f(c.mes.sigmaV), c.mes.n || '', c.mes.keptAs || ''].map(q).join(','));
+        f(c.mes.est), f(c.mes.nord), f(c.mes.alt), f(c.dE), f(c.dN), f(c.dH), f(c.dZ), f(c.mes.sigmaH), f(c.mes.sigmaV), c.mes.n || '', c.mes.keptAs || '', f(c.tolH), f(c.tolV), c.verdict || '', c.solution || ''].map(q).join(','));
     });
     return rows.join('\r\n') + '\r\n';
   }

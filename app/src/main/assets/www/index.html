@@ -293,6 +293,18 @@ table.calpairs .big { color: var(--bad); font-weight: 700; }
 .measbar .mbwarn.bad { background: rgba(200,60,60,.16); color: var(--bad); }
 body.codes-mode .mbwarn, body.stake-mode .mbwarn { display: none !important; }
 .measbar #btnMeasure { width: 100%; margin: 0; }
+.measbar .mbsys { margin: -2px 0 6px; padding: 6px 10px; border-radius: 8px; font-size: 14px; font-weight: 700; background: var(--bad); color: #fff; }
+.measbar .mbpole { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+.measbar .mbpole .btn { margin: 0; padding: 6px 12px; font-weight: 700; font-size: 16px; }
+.measbar .mbpole .btn.zero { background: var(--bad); color: #fff; border-color: var(--bad); }
+.measbar .mbpole .hint { font-size: 12px; }
+.stverdict { margin: 0 0 8px; padding: 10px 12px; border-radius: 10px; font-size: 16px; line-height: 1.35; }
+.stverdict b.big { font-size: 20px; }
+.stverdict.ok { background: rgba(60,160,90,.16); border: 2px solid var(--ok, #3a9a5b); }
+.stverdict.bad { background: rgba(200,60,60,.14); border: 2px solid var(--bad); }
+.stverdict .vd { display: inline-block; margin-top: 4px; padding: 2px 10px; border-radius: 6px; font-weight: 700; color: #fff; }
+.stverdict.ok .vd { background: var(--ok, #3a9a5b); } .stverdict.bad .vd { background: var(--bad); }
+.rsub { margin: 10px 0 2px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted, #7d8c8a); }
 body.codes-mode .measbar, body.stake-mode .measbar { position: static; margin: 0; padding: 0; border: 0; box-shadow: none; background: none; }
 body.codes-mode .mbinfo, body.stake-mode .mbinfo { display: none; }
 .toast { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 80; max-width: 92vw; padding: 10px 16px; border-radius: 10px; background: #1f7a3a; color: #fff; font-weight: 600; font-size: 16px; box-shadow: 0 6px 18px rgba(0,0,0,.35); opacity: 0; pointer-events: none; transition: opacity .2s; }
@@ -675,8 +687,10 @@ body.codes-mode .mbinfo, body.stake-mode .mbinfo { display: none; }
       <div class="stgrid" id="stGrid"></div>
       <div class="msg" id="stMsg" style="display:none"></div>
       <div class="row">
-        <label style="flex:1">Tolérance (m)<input id="stTol" inputmode="decimal" value="0.020"></label>
+        <label style="flex:1">Tolérance H (m)<input id="stTol" inputmode="decimal" value="0.020"></label>
+        <label style="flex:1">Tolérance V (m)<input id="stTolV" inputmode="decimal" value="0.020"></label>
         <label style="flex:1">Distance max. de la cible (km)<input id="stMaxKm" inputmode="decimal" value="2"></label>
+        <label style="flex:1">Écart anormal au-delà de (m)<input id="stMaxDev" inputmode="decimal" value="100"></label>
         <button class="btn primary big" id="stMeasure" type="button" style="flex:2">Mesurer le point implanté</button>
       </div>
     </div>
@@ -766,7 +780,7 @@ body.codes-mode .mbinfo, body.stake-mode .mbinfo { display: none; }
       </div>
       <details class="fold" id="poleDet"><summary>Canne, décalage et note <span class="hint" id="poleSum"></span></summary>
         <div class="grid">
-          <label>Hauteur de canne (m)<input id="mPole" inputmode="decimal" value="2.000"></label>
+          <label>Hauteur de canne (m) — aussi en bas, bouton « Canne »<input id="mPole" inputmode="decimal" value="2.000"></label>
           <label>Décalage vertical récepteur (m)<input id="mApc" inputmode="decimal" value="0.000"></label>
           <label class="full">Note<input id="mNote" autocomplete="off"></label>
         </div>
@@ -791,6 +805,8 @@ body.codes-mode .mbinfo, body.stake-mode .mbinfo { display: none; }
     <div class="measbar" id="measBar">
       <div class="mbinfo" id="mbInfo"><span class="hint">Point</span> <b id="mbName">—</b> <code id="mbDesc">—</code></div>
       <div class="mbwarn" id="mbWarn" style="display:none"></div>
+      <div class="mbsys" id="mbSys" style="display:none"></div>
+      <div class="mbpole"><button class="btn" id="mbPole" type="button" title="Toucher pour changer la hauteur de canne">Canne —</button><span class="hint" id="mbPoleInfo"></span></div>
       <div class="measbox" id="measBox">
         <div class="top">
           <span class="txt" id="measTxt">Mesure…</span>
@@ -802,6 +818,8 @@ body.codes-mode .mbinfo, body.stake-mode .mbinfo { display: none; }
     </div>
     <div class="card result" id="result" style="margin-top:14px; display:none">
       <h2 id="rTitle">Résultat</h2>
+      <div class="stverdict" id="rStake" style="display:none"></div>
+      <div class="rsub" id="rQualT" style="display:none">Qualité de la mesure</div>
       <div class="msg" id="rMsg"></div>
       <dl id="rList"></dl>
       <div class="row">

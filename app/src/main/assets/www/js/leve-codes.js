@@ -728,6 +728,8 @@
     var v = Codes.validateLeve(job);
     var warn = [];
     if (!v.ok) warn.push('Nom du travail non conforme (' + v.errors.join(', ') + ') : le levé sera « À vérifier » au dépôt.');
+    var noXY = pts.filter(function (p) { return p.est === null || p.est === undefined; });
+    if (noXY.length) warn.push(noXY.length + ' point(s) sans Est/Nord (mesurés sans système plan, ex. ' + noXY[0].nom + ') : ils ne seront pas dans les fichiers.');
     if (bad.length) warn.push(bad.length + ' point(s) hors numérotation AJJJSSNNN / AAMMJJNNNN (ex. ' + bad[0].nom + ') : Validation de levé demandera de renuméroter.');
     var errs = (st.A || analyze()).issues.filter(function (x) { return x.sev === 'err'; }).length;
     if (errs) warn.push(errs + ' anomalie(s) de codes non corrigée(s).');
@@ -782,6 +784,13 @@
     b.textContent = 'Enregistrer le levé sur l\u2019appareil'; ex.parentNode.insertBefore(b, ex);
     ex.classList.remove('primary');
     b.addEventListener('click', exportLeve);
+    // M.2 : rien à déposer → boutons grisés
+    var upd = function () {
+      var n = Ctx.leve() ? Ctx.jobPoints().length : 0;
+      d.disabled = b.disabled = !n;
+      d.textContent = n ? 'Déposer au bureau (OneDrive) · ' + n + ' point(s)' : 'Aucun point à déposer';
+    };
+    document.addEventListener('cg:points', upd); document.addEventListener('cg:job', upd); upd();
     var dp = $('depotPath');
     if (dp) { dp.value = depotPath(); dp.addEventListener('change', function () { S.depotPath = this.value.trim() || DEFAULT_DEPOT; this.value = S.depotPath; Ctx.save(); }); }
   })();

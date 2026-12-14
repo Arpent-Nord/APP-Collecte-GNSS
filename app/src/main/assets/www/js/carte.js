@@ -22,6 +22,8 @@
   function where() {
     var me = Ctx.here();
     if (me) { if (st.dev) { st.dev = false; Ctx.stopDevLoc(); } return me; }
+    // I.1 : récepteur branché (même sans système plan) → jamais le GPS de la tablette
+    if (Ctx.rxFresh && Ctx.rxFresh()) { if (st.dev) { st.dev = false; Ctx.stopDevLoc(); } return null; }
     if (!st.dev && st.open) { st.dev = true; Ctx.startDevLoc(); }
     return Ctx.deviceHere ? Ctx.deviceHere() : null;
   }
@@ -211,7 +213,7 @@
     var h = '';
     if (st.sel.length === 1) {
       var p = st.sel[0], inv = me ? Cogo.inverse(me, p) : null;
-      h += '<div class="mshead"><b>' + esc(p.key) + '</b>' + (p.code ? ' · ' + esc(p.code) : '') + '<small>' + esc(p.src) + (p.own ? '' : p.usable ? ' · utilisable' : ' · visible seulement') + '</small></div>' +
+      h += '<div class="mshead"><b>Point ' + esc(p.name) + '</b>' + (p.code ? ' · code ' + esc(p.code) : '') + '<small>' + esc(p.src) + (p.own ? '' : p.usable ? ' · utilisable' : ' · visible seulement') + '</small></div>' +
         '<div class="msgrid"><div><small>Est</small>' + f3(p.e) + '</div><div><small>Nord</small>' + f3(p.n) + '</div><div><small>Alt.</small>' + f3(p.z) + '</div></div>' +
         (inv ? '<div class="msgrid me">' + meRow(inv, me) + '</div>' : '<p class="hint me-none" style="margin:6px 0 0">' + esc(noPosMsg()) + '</p>') +
         '<div class="msbtns"><button class="btn primary" data-a="stake">Implanter</button>' +
@@ -234,6 +236,7 @@
     return '<div><small>De moi</small>' + inv.dist.toFixed(3) + ' m</div><div><small>Gisement</small>' + esc(Cogo.formatAngle(inv.az, angMode())) + '</div><div><small>ΔZ</small>' + (inv.dz === null ? '—' : (inv.dz >= 0 ? '+' : '') + inv.dz.toFixed(3)) + '</div>';
   }
   function noPosMsg() {
+    if (Ctx.rxFresh && Ctx.rxFresh()) return Ctx.planeOk() ? 'Récepteur branché, position incomplète (altitude ou trame GST manquante).' : 'Récepteur branché, mais ' + Ctx.noPlaneMsg.charAt(0).toLowerCase() + Ctx.noPlaneMsg.slice(1);
     var e = Ctx.devLocError ? Ctx.devLocError() : '';
     return e ? 'Position inconnue : ' + e + '. Brancher le récepteur pour une position précise.' : 'Position en attente (tablette)… Brancher le récepteur pour une position précise.';
   }

@@ -77,7 +77,7 @@
     var g = state.gga, fresh = g && Date.now() - state.lastGgaAt < 3000;
     var fix = $('sbFix');
     if (!state.connected) { fix.className = 'fix off'; fix.textContent = 'Déconnecté'; }
-    else if (!fresh) { fix.className = 'fix'; fix.textContent = 'Aucune donnée'; }
+    else if (!fresh) { fix.className = 'fix'; fix.textContent = state.lastGgaAt ? 'Aucune donnée depuis ' + Math.round((Date.now() - state.lastGgaAt) / 1000) + ' s' : 'Aucune donnée'; }
     else if (corrTooOld(g)) { fix.className = 'fix old'; fix.textContent = g.qualityLabel + ' · corr. ' + g.ageCorr.toFixed(0) + ' s'; }
     else { fix.className = 'fix q' + g.quality; fix.textContent = g.qualityLabel; }
     $('dAgeKv').classList.toggle('far', !!(fresh && corrTooOld(g)));
@@ -113,6 +113,7 @@
     $('btnMeasure').textContent = measuring ? 'Mesure en cours' : 'Mesurer';
     $('mbName').textContent = $('mNom').value.trim() || '—';
     $('critSum').textContent = numVal('cDur', 5) + ' s · ' + numVal('cMin', 3) + ' époques · H ' + numVal('cSH', 2) + ' / V ' + numVal('cSV', 3) + ' cm' + ($('cFix').checked ? ' · fixe' : '') + ($('cAuto').checked ? ' · auto' : '');
+    renderPole(); renderSysWarn();
     $('poleSum').textContent = 'canne ' + numVal('mPole', 0).toFixed(3) + ' m' + (numVal('mApc', 0) ? ' · décalage ' + numVal('mApc', 0).toFixed(3) : '') + ($('mNote').value.trim() ? ' · note' : '');
     var tc = typedCode(), kc = codeBase ? Codes.byCode(codeBase) : null;
     $('mbDesc').textContent = ($('mCode').value.trim() || '—') + (kc && kc.aph ? ' ' + kc.aph : '');
@@ -305,6 +306,44 @@
     Native.ntripSourcetable($('nHost').value.trim(), parseInt($('nPort').value, 10) || 2101, $('nUser').value, $('nPass').value);
   }
 
+  // ---------- Système plan (K.1, K.5) et hauteur de canne (K.8) ----------
+  function planeOk() { var h = Proj.horizontalById($('jHz').value); return !!(h && h.id !== 'geo'); }
+  function rxFresh() { return !!(state.connected && state.gga && Date.now() - state.lastGgaAt < 3000); }
+  var NO_PLANE = 'Système plan non choisi — Travail → Système de coordonnées (ex. NAD83 / MTM 7).';
+  function specialMode() { return (window.Stake && Stake.active()) ? 'stake' : (window.Refs && Refs.control.active()) ? 'ctl' : ''; }
+  function renderSysWarn() {
+    var el = $('mbSys'), job = $('mLeve').value.trim(), refs = window.Refs && job ? Refs.linked(job, 1).length : 0;
+    var stakeOn = document.body.classList.contains('stake-mode');
+    var show = !planeOk() && (refs || stakeOn || specialMode());
+    el.style.display = show ? '' : 'none';
+    if (show) el.textContent = 'Ce travail n’a pas de système plan — Travail → Système de coordonnées. Implantation et contrôle impossibles.';
+  }
+  function poleTxt(v) { return v.toFixed(3).replace('.', ',') + ' m'; }
+  function renderPole() {
+    var v = numVal('mPole', 0), apc = numVal('mApc', 0), b = $('mbPole');
+    b.textContent = 'Canne ' + poleTxt(v); b.classList.toggle('zero', v === 0);
+    $('mbPoleInfo').textContent = v === 0 ? 'hauteur à 0 : altitude de l’antenne, pas du sol' : (apc ? '+ décalage antenne ' + apc.toFixed(3) + ' m (' + currentDriver().label + ')' : 'bas du support');
+  }
+  /* Change la hauteur de canne ; 0 demande une confirmation. Vrai si la valeur est retenue. */
+  function setPole(v, silent) {
+    if (isNaN(v) || v < 0 || v > 10) { alert('Hauteur de canne invalide (0 à 10 m).'); return false; }
+    if (v === 0 && !confirm('Hauteur de canne à 0 : mesure au centre de phase de l’antenne?\n\nSinon, toutes les altitudes seront trop hautes de la longueur de la canne.')) return false;
+    var old = numVal('mPole', 0);
+    $('mPole').value = v.toFixed(3); persistFields(); renderPole();
+    if (v === 0) state.zeroOk = $('mLeve').value.trim();
+    if (!silent && old !== v) toast('Canne ' + poleTxt(v) + ' : s’applique aux prochains points. Points déjà mesurés : onglet Points, bouton canne.', '', 5000);
+    return true;
+  }
+  function askPole(why) {
+    var cur = numVal('mPole', 0);
+    for (;;) {
+      var t = prompt((why ? why + '\n\n' : '') + 'Hauteur de canne (m), du sol au bas du support du récepteur :', cur.toFixed(3));
+      if (t === null) return false;
+      var v = parseFloat(String(t).replace(',', '.'));
+      if (setPole(v)) return true;
+    }
+  }
+
   // ---------- Mesure ----------
   function numVal(id, def) { var v = parseFloat(String($(id).value).replace(',', '.')); return isNaN(v) ? def : v; }
   function startMeasure() {
@@ -314,6 +353,15 @@
     if (!(window.Stake && Stake.active())) refreshAutoName();
     persistFields();
     if (!$('mNom').value.trim()) { alertMsg('Indiquer un nom de point.'); return; }
+    var sp = specialMode(); state.forced = false;
+    if (sp && !planeOk()) { alertMsg((sp === 'stake' ? 'Implantation' : 'Contrôle') + ' impossible : ' + NO_PLANE + ' Rien n’est mesuré ni enregistré.'); return; }
+    if (sp && state.gga && state.gga.quality !== 4) {
+      if (!confirm('Solution actuelle : ' + (Nmea.FIX_LABELS[state.gga.quality] || state.gga.quality) + ' (pas RTK fixe).\n\n' + (sp === 'stake' ? 'Implanter' : 'Contrôler') + ' quand même? La solution sera écrite avec la mesure.')) return;
+      state.forced = true;
+    }
+    if (numVal('mPole', 0) === 0 && state.zeroOk !== $('mLeve').value.trim()) {
+      if (!askPole('Hauteur de canne à 0 : l’altitude serait celle de l’antenne, pas du sol.')) return;
+    }
     state.measDesc = $('mCode').value.trim();
     state.recorder = new Survey.Recorder({
       durationSec: numVal('cDur', 5), minEpochs: numVal('cMin', 3),
@@ -344,6 +392,16 @@
       r.calib = cv.cal ? Calib.snapshot(cv.cal) : null;
     }
     r.desc = state.measDesc !== undefined ? state.measDesc : $('mCode').value.trim();   // E.1 : description affichée au moment de Mesurer
+    r.qualityLabel = r.n ? (Nmea.FIX_LABELS[r.quality] || String(r.quality)) : ''; r.forced = !!state.forced;
+    var sp = specialMode(), pv = null, block = '';
+    if (sp && r.n) {
+      // J.3 : le point implanté (ou le contrôle gardé) prend le Pcode du point visé, sans ligne — jamais le code de l'écran Mesure.
+      r.desc = sp === 'stake' ? Stake.code() : ctlCode();
+      pv = sp === 'stake' ? Stake.preview(r) : ctlPreview(r);
+      if (!pv) block = (sp === 'stake' ? 'Implantation' : 'Contrôle') + ' impossible : ' + NO_PLANE + ' Rien n’est enregistré.';
+      else if (pv.dH > numVal('stMaxDev', 100)) block = 'Écart anormal (' + Math.round(pv.dH).toLocaleString('fr-CA') + ' m) — vérifier le système de coordonnées et la cible. Rien n’est enregistré.';
+    }
+    r.stk = pv; r.blocked = block;
     r.baseKm = baseKm(); r.baseId = baseIdNow(); r.baseEcef = baseEcefNow();
     r.pdop = state.pdop !== undefined && Date.now() - (state.pdopAt || 0) < 10000 ? state.pdop : null;
     r.corrSrc = corrSourceLabel(); r.ageMax = state.measAgeMax;
@@ -364,16 +422,18 @@
     }
     state.pending = r;
     var box = $('result'); box.style.display = 'block';
-    $('rTitle').textContent = 'Point ' + $('mNom').value.trim();
+    $('rTitle').textContent = (sp === 'stake' ? 'Implantation — point ' : sp === 'ctl' ? 'Contrôle — mesure ' : 'Point ') + $('mNom').value.trim();
+    renderVerdict(r, sp);
     var msg = $('rMsg');
     if (r.ok && r.baseWarn) { msg.className = 'msg warn'; msg.textContent = 'Critères respectés, mais : ' + r.reasons.join(' · '); }
     else if (r.ok) { msg.className = 'msg ok'; msg.textContent = 'Critères respectés.' + (r.reasons.length ? ' ' + r.reasons.join(' · ') : ''); }
     else { msg.className = 'msg bad'; msg.textContent = r.reasons.join(' · ') || 'Mesure invalide.'; }
     var rows = [];
     if (r.n) {
-      rows = [['Description enregistrée', '<b>' + esc(r.desc || '(aucune)') + '</b>' + (codeDescription(r.desc) ? ' · ' + esc(codeDescription(r.desc)) : '')]];
+      rows = sp ? [] : [['Description enregistrée', '<b>' + esc(r.desc || '(aucune)') + '</b>' + (codeDescription(r.desc) ? ' · ' + esc(codeDescription(r.desc)) : '')]];
       if (r.est !== null) rows.push(['Est / Nord', r.est.toFixed(3) + ' / ' + r.nord.toFixed(3)]);
       if (r.alt !== null) rows.push(['Altitude CGVD28', r.alt.toFixed(3) + ' m']);
+      rows.push(['Canne / antenne', 'canne ' + (r.pole || 0).toFixed(3) + ' m · décalage antenne ' + (r.apc || 0).toFixed(3) + ' m' + (r.systemeAlti ? ' · ' + esc(r.systemeAlti) : '')]);
       if (r.warn) rows.push(['Avertissement', esc(r.warn)]);
       rows = rows.concat([
         ['Latitude', fmtDeg(r.lat)], ['Longitude', fmtDeg(r.lon)],
@@ -387,7 +447,7 @@
       ]);
     } else rows = [['Époques rejetées', String(r.rejected)]];
     $('rList').innerHTML = rows.map(function (x) { return '<dt>' + x[0] + '</dt><dd>' + x[1] + '</dd>'; }).join('');
-    $('btnKeep').disabled = !r.n;
+    $('btnKeep').disabled = !r.n || !!r.blocked;
     $('btnKeep').textContent = r.ok ? 'Conserver' : 'Conserver quand même';
     // B.3 : enregistrement automatique si les critères sont respectés (pas en implantation ni en contrôle : écarts à voir).
     var special = (window.Stake && Stake.active()) || (window.Refs && Refs.control.active());
@@ -396,7 +456,38 @@
       keepPoint();
       if (state.pending) $('result').scrollIntoView({ block: 'center' });
       else toast('Point ' + nm + ' enregistré · H ' + fmtCm(r.sigmaH) + ' / V ' + fmtCm(r.sigmaV) + (baseNote ? ' — ' + baseNote : ''), baseNote ? 'warn' : '', baseNote ? 7000 : 2500);
-    } else box.scrollIntoView({ block: 'center' });
+    } else box.scrollIntoView({ block: sp ? 'start' : 'center' });
+  }
+  /* J.1 / J.5 : écart au point visé et verdict, en tête du résultat ; la qualité suit. */
+  function fm(v) { return Math.abs(v).toFixed(3).replace('.', ',') + ' m'; }
+  function renderVerdict(r, sp) {
+    var box = $('rStake'); $('rQualT').style.display = sp && r.n ? '' : 'none';
+    if (!sp || !r.n) { box.style.display = 'none'; return; }
+    box.style.display = '';
+    if (r.blocked) { box.className = 'stverdict bad'; box.innerHTML = '<b class="big">' + esc(r.blocked) + '</b>'; return; }
+    var o = r.stk, parts = [];
+    if (o.dN !== null && o.dN !== undefined) parts.push(fm(o.dN) + (o.dN >= 0 ? ' Nord' : ' Sud'), fm(o.dE) + (o.dE >= 0 ? ' Est' : ' Ouest'));
+    if (o.off !== undefined) parts.push('ch ' + o.ch.toFixed(3) + ' · déport ' + fm(o.off) + (o.off >= 0 ? ' droite' : ' gauche'));
+    parts.push(o.dZ === null ? 'Z : non comparée' : 'Z : ' + (o.dZ >= 0 ? 'déblai ' : 'remblai ') + fm(o.dZ));
+    box.className = 'stverdict ' + (o.ok ? 'ok' : 'bad');
+    box.innerHTML = '<b class="big">' + esc(o.kind) + ' ' + esc(o.name) + ' — écart ' + fm(o.dH) + '</b><br>Point mesuré : ' + parts.join(' · ') +
+      '<br><span class="vd">' + (o.ok ? 'Conforme' : 'Hors tolérance (' + (o.okH ? 'V ' + fm(o.dZ) : 'H ' + fm(o.dH)) + ')') + '</span> <small>tolérance H ≤ ' + o.tolH.toFixed(3) + ' · V ≤ ' + o.tolV.toFixed(3) + ' m</small>' +
+      (r.forced ? '<br><small>Solution ' + esc(r.qualityLabel) + ' (pas RTK fixe) : notée avec la mesure.</small>' : '') +
+      (sp === 'stake' || $('ctlKeep').checked ? '<br>Description enregistrée : <b id="rStkCode">' + esc(r.desc || '(aucune)') + '</b> <button class="btn edit" id="rStkEdit" type="button" title="Changer la description du point">✎</button>' : '<br><small>Seuls les écarts sont enregistrés (rien n’entre au levé).</small>');
+    var ed = $('rStkEdit');
+    if (ed) ed.addEventListener('click', function () {
+      var nv = prompt('Description du point ' + (sp === 'stake' ? 'implanté' : 'de contrôle') + ' (Pcode, sans ligne) :', r.desc || '');
+      if (nv === null) return; r.desc = nv.trim(); $('rStkCode').textContent = r.desc || '(aucune)';
+    });
+  }
+  function ctlCode() { var t = Refs.control.target(), c = t && t.code ? String(t.code).trim() : ''; if (!c) return ''; return Codes.parseDesc(c).base || c.split(/\s+/)[0]; }
+  function ctlPreview(r) {
+    var t = Refs.control.target(); if (!t || r.est === null || r.est === undefined || !isFinite(r.est) || t.est === null || t.est === undefined) return null;
+    var tol = window.Stake ? Stake.tol() : { h: 0.02, v: 0.02 };
+    var o = { kind: 'Contrôle', name: t.q || t.nom, dE: r.est - t.est, dN: r.nord - t.nord, tolH: tol.h, tolV: tol.v };
+    o.dH = Math.hypot(o.dE, o.dN); o.dZ = t.alt === null || t.alt === undefined || r.alt === null || r.alt === undefined ? null : r.alt - t.alt;
+    o.okH = o.dH <= tol.h; o.okV = o.dZ === null || Math.abs(o.dZ) <= tol.v; o.ok = o.okH && o.okV;
+    return o;
   }
   var toastTimer = null;
   function toast(t, cls, ms) {
@@ -416,6 +507,8 @@
   }
   function keepPoint() {
     var r = state.pending; if (!r || !r.n) return;
+    if (r.blocked) { alertMsg(r.blocked); return; }
+    var spk = specialMode();
     var jw = jobWritable(); if (!jw.ok) { alertMsg(jw.why); return; }
     var nm = $('mNom').value.trim();
     if (jobPoints().some(function (q) { return q.nom === nm; })) {
@@ -445,10 +538,12 @@
       quality: r.quality, pdop: r.pdop, baseEcef: r.baseEcef
     };
     if (r.calib) p.calib = r.calib;
-    if (stake) { p.implante = stake.cible; p.type = 'mesure'; }
+    if (stake) { p.implante = stake.cible; p.implantation = stake.detail; p.type = 'mesure'; }
+    if (spk === 'ctl' && r.stk) p.controle = { cible: r.stk.name, dE: r.stk.dE, dN: r.stk.dN, dH: r.stk.dH, dZ: r.stk.dZ, verdict: r.stk.ok ? 'Conforme' : 'Hors tolérance', tolH: r.stk.tolH, tolV: r.stk.tolV };
+    if (r.forced) p.qualityLabel += ' (mesure forcée)';
     points.push(p); save(STORE_POINTS, points);
-    rememberCode(Codes.parseDesc(p.code).base);
-    if (!(window.LeveCodes && LeveCodes.active())) afterPointCode();
+    // J.3 : en implantation / contrôle, le code et la ligne de l'écran Mesure restent tels quels.
+    if (!spk) { rememberCode(Codes.parseDesc(p.code).base); if (!(window.LeveCodes && LeveCodes.active())) afterPointCode(); }
     $('mNom').value = settings.jNum === 'libre' ? Survey.nextPointName(p.nom) : (autoPointName() || Survey.nextPointName(p.nom));
     $('mNote').value = '';
     persistFields();
@@ -753,10 +848,11 @@
     if (j.r.client) jobs[nom].client = { profil: j.r.client, nda: j.r.nda };
     save(STORE_JOBS, jobs);
     $('leveEdit').style.display = 'none'; $('mLeve').readOnly = true;
-    persistFields(); updateGhost(); updateJobUi(); renderJobBar(); refreshAutoName(); renderNewJob();
+    persistFields(); updateGhost(); updateJobUi(); renderPoints(); refreshAutoName(); renderNewJob();
     var m = $('leveMsg'); m.style.display = ''; m.className = 'msg ok';
     m.textContent = (existait ? 'Travail rouvert : ' : 'Travail créé : ') + nom + (j.r.nda ? ' (archivage NDA-001 : ' + j.r.nda + ')' : '') + '.';
     window.scrollTo(0, 0);
+    setTimeout(function () { askPole('Travail ' + nom + ' : hauteur de canne.'); }, 50);
   }
   function alertLeve(t) { var m = $('leveMsg'); m.style.display = ''; m.className = 'msg warn'; m.textContent = t; }
   /* Prochain numéro AJJJSS### libre (tous les points de l'appareil), ou null si non applicable. */
@@ -926,7 +1022,7 @@
       var codeTd = d.base ? esc(d.base) + (k && k.aph ? ' ' + esc(k.aph) : '') : '—';
       var descTd = esc(p.code || '') + (hist ? ' <span class="corr" title="' + esc(p.codeHist.map(function (h) { return h.date.slice(0, 16).replace('T', ' ') + ' : ' + (h.ancien || '(vide)') + ' → ' + h.nouveau; }).join('\n')) + '">corrigé</span>' : '');
       return '<tr><td' + (theo ? ' class="theo" title="' + esc(p.type + (p.formule ? ' : ' + p.formule : '')) + '"' : '') + '>' + esc(p.nom) + '</td><td>' + codeTd + '</td><td>' + descTd + ' <button class="btn edit" data-edit="' + i + '" title="Corriger la description (code) du point">✎</button></td><td class="num">' + f3(p.est) + '</td><td class="num">' + f3(p.nord) +
-        '</td><td class="num">' + f3(p.alt) + '</td><td class="num">' + fmtCm(p.sigmaH) + '</td><td class="num">' + fmtCm(p.sigmaV) +
+        '</td><td class="num">' + f3(p.alt) + (theo || p.pole === undefined ? '' : '<br><button class="btn edit pole" data-pole="' + i + '" title="Corriger la hauteur de canne de ce point (altitude recalculée)">canne ' + (+p.pole).toFixed(3) + (p.poleHist && p.poleHist.length ? ' *' : '') + '</button>') + '</td><td class="num">' + fmtCm(p.sigmaH) + '</td><td class="num">' + fmtCm(p.sigmaV) +
         '</td>' + (all ? '<td>' + esc(p.leve || '') + '</td>' : '') + '<td><button class="btn danger" data-del="' + i + '" title="Supprimer">✕</button></td></tr>';
     }).join('');
   }
@@ -943,6 +1039,31 @@
     p.codeHist.push({ ancien: p.code || '', nouveau: nv, date: new Date().toISOString(), ss: ssValue() || '' });
     p.code = nv; p.codeDesc = codeDescription(nv);
     save(STORE_POINTS, points); renderPoints();
+  }
+  /* K.8 : corriger après coup la hauteur de canne d'un point (ou de tous les points du travail mesurés avec la même hauteur) ;
+   * l'altitude et la hauteur ellipsoïdale sont recalculées, la trace est gardée. */
+  function editPointPole(i) {
+    var p = points[i]; if (!p || p.pole === undefined) return;
+    var jw = jobWritable();
+    if ((p.leve || '') !== $('mLeve').value.trim() || !jw.ok) { alert('Le point ' + p.nom + ' appartient à un travail en consultation : il ne peut pas être corrigé.'); return; }
+    var t = prompt('Hauteur de canne du point ' + p.nom + ' (m) — mesurée avec ' + (+p.pole).toFixed(3) + ' m :', (+p.pole).toFixed(3));
+    if (t === null) return;
+    var nv = parseFloat(String(t).replace(',', '.'));
+    if (isNaN(nv) || nv < 0 || nv > 10) { alert('Hauteur invalide.'); return; }
+    if (nv === +p.pole) return;
+    var same = points.filter(function (q) { return q !== p && (q.leve || '') === (p.leve || '') && q.pole !== undefined && +q.pole === +p.pole && (!q.type || q.type === 'mesure'); });
+    var list = [p];
+    if (same.length && confirm('Appliquer aussi ' + nv.toFixed(3) + ' m aux ' + same.length + ' autres points du travail mesurés avec ' + (+p.pole).toFixed(3) + ' m?')) list = list.concat(same);
+    list.forEach(function (q) {
+      var d = (+q.pole) - nv;   // canne plus courte → sol plus haut
+      q.poleHist = q.poleHist || [];
+      q.poleHist.push({ ancien: +q.pole, nouveau: nv, date: new Date().toISOString(), ss: ssValue() || '' });
+      if (q.alt !== null && q.alt !== undefined) q.alt += d;
+      if (q.hEll !== null && q.hEll !== undefined) q.hEll += d;
+      q.pole = nv;
+    });
+    save(STORE_POINTS, points); renderPoints();
+    toast(list.length + ' point(s) : canne ' + nv.toFixed(3) + ' m, altitude recalculée (trace gardée).', '', 4000);
   }
   function exportCsv() {
     var cur = $('mLeve').value.trim(), list = $('ptAll').checked ? points : points.filter(function (p) { return (p.leve || '') === cur; });
@@ -1101,6 +1222,11 @@
     settings.apcByDriver[currentDriver().id] = numVal('mApc', 0); save(STORE_SETTINGS, settings);
   });
   $('btnKeep').addEventListener('click', keepPoint);
+  $('mbPole').addEventListener('click', function () { askPole(''); });
+  $('mPole').addEventListener('change', function () {
+    var v = numVal('mPole', NaN), prev = parseFloat(String(settings.mPole || '0').replace(',', '.'));
+    if (!setPole(v)) $('mPole').value = (isNaN(prev) ? 0 : prev).toFixed(3);
+  });
   $('btnDrop').addEventListener('click', dropPoint);
   $('btnRedo').addEventListener('click', redo);
   $('btnExport').addEventListener('click', exportCsv);
@@ -1113,6 +1239,8 @@
   $('ptBody').addEventListener('click', function (e) {
     var ed = e.target.getAttribute('data-edit');
     if (ed !== null) { editPointCode(+ed); return; }
+    var pe = e.target.getAttribute('data-pole');
+    if (pe !== null) { editPointPole(+pe); return; }
     var i = e.target.getAttribute('data-del'); if (i === null) return;
     var pt = points[i], jw = jobWritable();
     if ((pt.leve || '') !== $('mLeve').value.trim() || !jw.ok) { alert('Le point ' + pt.nom + ' appartient au travail ' + (pt.leve || '(sans nom)') + ', en consultation : il ne peut pas être supprimé.'); return; }
@@ -1278,11 +1406,12 @@
   }
   function openJob(name) {
     $('mLeve').value = name; registerJob(name); persistFields();
-    updateGhost(); updateJobUi(); renderJobBar(); refreshAutoName();
+    updateGhost(); updateJobUi(); renderPoints(); refreshAutoName();
+    askPole('Travail ' + name + ' ouvert : vérifier la hauteur de canne.');
   }
   $('jobBar').addEventListener('click', function () { showTab('travail'); });
   $('jOpen').addEventListener('change', function () { if (this.value) openJob(this.value); });
-  $('mLeve').addEventListener('change', function () { var n = this.value.trim(); if (n) registerJob(n); renderJobBar(); refreshAutoName(); });
+  $('mLeve').addEventListener('change', function () { var n = this.value.trim(); if (n) registerJob(n); renderPoints(); refreshAutoName(); });
   setInterval(renderJobBar, 60000);   // passage à minuit : le travail de la veille devient en consultation
 
   // ---------- Contexte partagé avec le module Calculs (cogo-ui.js) ----------
@@ -1349,6 +1478,7 @@
       return Codes.nextPointNumber(prefix, points.map(function (p) { return p.nom; }), Codes.pointRange('2'));
     },
     setPointName: function (n) { $('mNom').value = n; persistFields(); },
+    planeOk: planeOk, rxFresh: rxFresh, noPlaneMsg: NO_PLANE,
     refreshAutoName: function () { refreshAutoName(); }
   };
 

@@ -279,3 +279,17 @@ Carte plein écran du travail, par-dessus n'importe quel onglet (`www/js/carte.j
 
 - **Lot 2** : critères repliés (résumé visible : durée, époques, précisions, fixe, auto) ; canne, décalage et note repliés sous le point ; bouton **Sans ligne** (description = code seul, ex. `430`) ; touches F1 Mesurer (selon le mode : point, levé par codes, implantation), F2 Conserver, F3 Carte, F4 Implantation, Échap Rejeter (RS80, TSC5, clavier).
 - **Documents du contrat (G)** : bouton « 📄 Documents du contrat » sous « Mon contrat » (Créer un travail) et dans « Travail en cours ». Ouvre l'adresse `contrats[].liste_consultation` de reference.json (liste de consultation M-005, SharePoint) dans Excel ou le navigateur ; jamais construite par l'application. Sans adresse : bouton grisé, « Liste de consultation pas encore publiée — demander au responsable des registres ». Sans réseau : message clair.
+
+## Bloquants de l'essai RX + Can-Net (essai.32, lot 5, essai du 2026-12-08)
+
+- **Hauteur de canne (K.8)** : bouton « Canne 1,800 m » toujours visible au bas de l'écran Mesure, aussi en Implantation ; un toucher la change. Elle est demandée à la création et à l'ouverture d'un travail. Une hauteur à 0 demande une confirmation (bouton rouge). Elle est écrite avec chaque point (colonnes Hauteur_canne, Decalage_recepteur). Pour corriger après coup : onglet Points, bouton « canne » sous l'altitude ; l'altitude est recalculée, la trace est gardée, et la correction peut s'appliquer à tous les points du travail mesurés avec la même hauteur.
+- **Jamais 0 à la place d'une coordonnée (K.1)** : sans système plan (« Géographiques seulement »), l'implantation et le contrôle sont refusés avec « Système plan non choisi — Travail → Système de coordonnées ». Un bandeau rouge le rappelle dès qu'un fichier de référence est lié ou que l'implantation est ouverte (K.5).
+- **Garde-fou (K.2)** : un écart de plus de 100 m (réglable, « Écart anormal au-delà de ») bloque l'enregistrement.
+- **RTK fixe (K.3)** : implanter ou contrôler sans RTK fixe demande une confirmation, et la solution est notée avec la mesure.
+- **Résultat d'implantation et de contrôle (J.1, J.2, J.5)** : en tête du dialogue, l'écart au point visé (H, Nord/Sud, Est/Ouest, déblai/remblai) et le verdict « Conforme » ou « Hors tolérance », selon les tolérances H et V de l'implantation ; la qualité de la mesure suit.
+- **Code du point implanté (J.3)** : le Pcode du point visé, sans ligne, modifiable dans le dialogue (✎). Le code et la ligne de l'écran Mesure restent intacts.
+- **Point relié à sa cible (J.4)** : cible, coordonnées théoriques, écarts, verdict, tolérances et solution gardés avec le point et dans les exports _IMPLANTATION.csv et _CONTROLES.csv.
+- **Carte (H.1, I.1, H.9)** : avec un récepteur branché, le GPS de la tablette n'est plus démarré ; sans système plan, la carte le dit. La fiche d'un point affiche « Point 4 » d'abord, le code ensuite.
+- **Guidage (H.5)** : cercles à 10 cm et à 2 cm près de la cible, vibration à l'entrée dans la tolérance.
+- **En-tête (J.6)** : « Aucune donnée depuis X s ».
+- **M.1** : la liste des points est rechargée à chaque changement de travail. **M.2** : « Déposer au bureau » grisé quand le travail n'a aucun point.
